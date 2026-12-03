@@ -198,9 +198,9 @@ static int System_parsing(sysPara* pconfig, const char* section, const char* nam
     else if (MATCH("SYSTEM", "doSigNum")) {
         pconfig->doSigNum = atoi(value);
     }
-    //20230926无线测温模块数量
-    else if (MATCH("SYSTEM", "wirelessTempNum")) {
-        pconfig->wirelessTempNum = atoi(value);
+    //功率计模块数量
+    else if (MATCH("SYSTEM", "analyzerNum")) {
+        pconfig->analyzerNum = atoi(value);
     }    
     //20230801新增调试标志
     else if (MATCH("SYSTEM", "debugFlag")) {
@@ -527,6 +527,34 @@ static int Measure_Network_parsing(sysPara* pconfig, const char* section, const 
 }
 
 /**
+ * @brief ANALYZER功率分析仪网络配置内容解析
+ */
+static int ANALYZER_Network_parsing(sysPara* pconfig, const char* section, const char* name, const char* value)
+{
+    char match_str[64] = {0};
+    for (int i = 0; i < MAX_ANALYZER_NUM; i++) {
+        MATCH_SPRINT(match_str, "analyzer%d_ip", i + 1);
+        if (MATCH("ANALYZER_NETWORK", match_str)) {
+            if (strlen(value) >= MAX_IP_LEN)
+                return 0;
+            IP_COPY(pconfig->analyzer_ip[i], value, strlen(value));
+            return 1;
+        }
+
+        MATCH_SPRINT(match_str, "analyzer%d_port", i + 1);
+        if (MATCH("ANALYZER_NETWORK", match_str)) {
+            char *end;
+            long port = strtol(value, &end, 10);
+            if (end == value || *end != '\0' || port < 1 || port > 65535)
+                return 0;
+            pconfig->analyzer_port[i] = (INT16U)port;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/**
  * @brief 串口转网口配置内容解析
  * @note 参考函数System_parsing的参数说明
  */
@@ -772,6 +800,10 @@ static int handler(void* user, const char* section, const char* name, const char
     //测控网络配置内容解析
     else if (MATCH_SECTION("MEASURE_NETWORK")) {
         parsing_res = Measure_Network_parsing(pconfig, section, name, value);
+    }
+    //功率分析仪网络配置内容解析
+    else if (MATCH_SECTION("ANALYZER_NETWORK")) {
+        parsing_res = ANALYZER_Network_parsing(pconfig, section, name, value);
     }
     //串口转网口配置内容解析
     else if (MATCH_SECTION("ETH_SERIAL")) {

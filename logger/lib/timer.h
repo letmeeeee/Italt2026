@@ -64,8 +64,8 @@ typedef unsigned char (*COMM_GET)(unsigned char dev_num);
 
 //!超时时间
 #define WARN_FAULT_TIMEOUT_CNT  (5)       //故障告警检测周期（WARN_FAULT_TIMEOUT_CNT * 10ms）
-#define PCS_TIMEOUT_CNT         (3000)    //PCS通信超时时间(PCS 20s判定离线，2000*10ms)
-#define BMS_TIMEOUT_CNT         (18000)   //BMS通信超时时间(BMS 20s判定离线，2000*10ms)
+#define PCS_TIMEOUT_CNT         (3000)    //PCS通信超时时间(PCS 30s判定离线，3000*10ms)
+#define BMS_TIMEOUT_CNT         (18000)   //BMS通信超时时间(BMS 180s判定离线，18000*10ms)
 #define RACK_TIMEOUT_CNT        (10000)    //RACK通信超时时间(100s判定离线，10000*10ms)
 #define DI_TIMEOUT_CNT          (1000)    //DI转换器(E1210)通信超时时间(10s判定离线，1000*10ms)
 #define DIDO_TIMEOUT_CNT        (1000)    //DIDO转换器(E1214)通信超时时间(10s判定离线，1000*10ms)
@@ -75,18 +75,16 @@ typedef unsigned char (*COMM_GET)(unsigned char dev_num);
 #define AIR_TIMEOUT_CNT         (9000)    //空调通信超时时间(90s判定离线，9000*10ms)
 #define UPS_TIMEOUT_CNT         (3000)    //ups通信超时时间(30s判定离线，3000*10ms)
 #define TEMP_HUMI_TIMEOUT_CNT   (3000)    //温湿度传感器通信超时时间(METER 30s判定离线，3000*10ms)
-#define MEASU_TIMEOUT_CNT       (12000)    //测控装置通信超时时间(METER 30s判定离线，3000*10ms)
+#define MEASU_TIMEOUT_CNT       (12000)    //测控装置通信超时时间(METER 120s判定离线，12000*10ms)
 #define ZERO_TIMEOUT_CNT        (6000)    //零功率超时时间(60s，6000*10ms)
 #define GAS_TIMEOUT_CNT         (3000)    //气体传感器通信超时时间(30s判定离线，3000*10ms)
-#define EMS_TIMEOUT_CNT         (30000)    //EMS通信超时时间(180s判定离线，18000*10ms)
+#define EMS_TIMEOUT_CNT         (30000)    //EMS通信超时时间(300s判定离线，30000*10ms)
 #define EMSP1_TIMEOUT_CNT       (60000)    //EMSP1通信超时时间(600s判定离线，60000*10ms)
 #define SYS_CNT                 (100)     //系统定时器(1s一次，100*10ms)
 #define SYSTEM_CNT              SYS_CNT 
 #define AUTO_SCAN_CNT           (300)     //定时充放电时段扫描周期(3s一次，300*10ms)
 #define SYN_CNT                 (3600 * 100)  //系统定时器(1h一次，3600*100*10ms)
-
-#define UPS_30s_CNT             (30 * 100)  //系统定时器(30s一次，30 * 100ms)
-#define General_power_CNT       (25 * 100)  //系统定时器(30s一次，30 * 100ms)
+#define ANALZYER_TIMEOUT_CNT     (3000)    //功率分析仪通信超时时间(30s判定离线，3000*10ms)
 
 //!定时器设备定义，从0到CHECK_TIMER_CNT(300)的范围内容设定
 //0-10，预留给单个设备；11之后为连续的设备定时器
@@ -112,8 +110,7 @@ typedef unsigned char (*COMM_GET)(unsigned char dev_num);
 #define GAS_TIMER_BASE          (251)    // 251-260 10个气体传感器定时器，231-1号气体传感器
 #define EMS_TIMER_BASE          (261)    // 261-270 10个EMS定时器，241-1号支路EMS
 
-#define UPS_30_TIMER_BASE        (271)    // 261-270 10个EMS定时器，241-1号支路EMS
-#define General_power_TIMER_BASE (272)    // 261-270 10个EMS定时器，241-1号支路EMS
+#define ANALZYER_TIMER_BASE      (271)    //271-272 功率分析仪通讯超时定时器
 
 //!超时时间
 #define TIMEOUT_50ms_CNT        (5)         //50毫秒检测周期, 5 * 10ms

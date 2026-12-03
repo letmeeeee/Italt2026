@@ -31,6 +31,16 @@ INT8U Get_BMS_Comm(INT8U num);
  */
 void Set_BMS_Comm(INT8U num, INT8U status,INT8U isreset);
 
+INT8U Get_Analyzer_Comm(INT8U num);
+
+/**
+ * @brief 设置功率分析仪通讯状态
+ * @param[in] num 设备序号，0代表第一台
+ * @param[in] status 通讯状态
+ * @param[in] isreset 是否复位定时器
+ */
+void Set_Analyzer_Comm(INT8U num, INT8U status, INT8U isreset);
+
 /**
  * @brief 返回EMS通讯状态
  * @param[in] num 定时器序号

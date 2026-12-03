@@ -552,20 +552,19 @@ void LC_EMS_Update_Power_Percent(int groupnum)
 
 
 // }
-static void Update_Bit_Status_By_One_Word(int base,
-                                          int src_offset,
+static void Update_Bit_Status_By_One_Word(int src_offset,
                                           int dst_offset_12,
                                           int dst_offset_13)
 {
     uint16_t value;
 
-    value = GET_INPUT(base + src_offset);
+    value = GET_INPUT(src_offset);
 
     /* bit12 -> dst_offset_12 */
-    SET_INPUT(base + dst_offset_12, (value >> 12) & 0x01);
+    SET_INPUT(dst_offset_12, (value >> 12) & 0x01);
 
     /* bit13 -> dst_offset_13 */
-    SET_INPUT(base + dst_offset_13, (value >> 13) & 0x01);
+    SET_INPUT(dst_offset_13, (value >> 13) & 0x01);
 }
 
 void Update_PCS_SEL_Goose_Status(int system_num)
@@ -592,10 +591,10 @@ void Update_Input_Bit_Status(int system_num)
     acMcbState = LC_EMS_Get_Input_Bit(PCS_TAIDA_GROUP_INPUT_REG[system_num].SystemStateWord1, 13);
 
     /* 处理 17000 + 300*n + 61 -> SystemStateWord2 */
-    Update_Bit_Status_By_One_Word(base, PCS_TAIDA_GROUP_INPUT_REG[system_num].SystemStateWord2, 200, 201);
+    Update_Bit_Status_By_One_Word(PCS_TAIDA_GROUP_INPUT_REG[system_num].SystemStateWord2, 200, 201);
 
     /* 处理 17000 + 300*n + 62 -> SystemStateWord3 */
-    Update_Bit_Status_By_One_Word(base, PCS_TAIDA_GROUP_INPUT_REG[system_num].SystemStateWord3, 202, 203);
+    Update_Bit_Status_By_One_Word(PCS_TAIDA_GROUP_INPUT_REG[system_num].SystemStateWord3, 202, 203);
 
     /* 对应主机在线且PCS系统故障字bit9~bit12全为0时，通信才正常。
      * 第0组对应PCS0，第1组对应PCS2；断连清零故障字不能视为恢复。

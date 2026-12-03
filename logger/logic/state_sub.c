@@ -3,6 +3,7 @@
 #include "timed_check.h"
 #include "state_sub.h"
 #include "state_task.h"
+#include "umg801.h"
 #include <stdarg.h>
 #include <math.h>
 extern INT8U BusType;
@@ -260,14 +261,8 @@ static void Event_Fault_Check(INT16U *eid, INT8U sys_num, INT8U sub_num, SUB_Sta
     INT8U is_Fault = 0;
 sysPara* sys_cfg = SysConf_GetInfo();
 //lj 20260107 此处需要核对
-  //if (GET_INPUT(64905 + sys_num*MAX_SUB_NUM+sub_num * 20)!=0    //消防一级
-   // || (INT16U)GET_INPUT(64906 + sys_num*MAX_SUB_NUM+sub_num * 20)!=0    //消防二级  
-// GET_INPUT(64905 + (sys_num*sys_cfg->subNum+sub_num) * 20)!=0    //消防一级
-//     || (INT16U)GET_INPUT(64906 + (sys_num*sys_cfg->subNum+sub_num) * 20)!=0    //消防二级  
-//     ||
     if ( (INT16U)GET_INPUT(MVEMS_MV_INPUT_REG.LightGasAlarm)==1    //变压器轻瓦斯报警信号     
-    || (INT16U)GET_INPUT(MVEMS_MV_INPUT_REG.SmokeDetectorTrip)==1    //烟雾报警信号   
-    || GET_INPUT(MVEMS_MV_INPUT_REG.TripSummaryTotal) == 1                        //测控事故总   
+    || (INT16U)GET_INPUT(MVEMS_MV_INPUT_REG.SmokeDetectorTrip)==1    //烟雾报警信号，注意该点只有意大利ENI是跳闸，其他项目是报警不跳闸
     ) 
     {
         is_Fault = 1;
@@ -388,8 +383,7 @@ static void Event_Fault_Recovery_Check(INT16U *eid, INT8U sys_num, INT8U sub_num
 
     // || 
     if ( (INT16U)GET_INPUT(MVEMS_MV_INPUT_REG.LightGasAlarm)==1    //变压器轻瓦斯报警信号     
-    || (INT16U)GET_INPUT(MVEMS_MV_INPUT_REG.SmokeDetectorTrip)==1    //烟雾报警信号   
-    || GET_INPUT(MVEMS_MV_INPUT_REG.TripSummaryTotal) == 1          //测控事故总   
+    || (INT16U)GET_INPUT(MVEMS_MV_INPUT_REG.SmokeDetectorTrip)==1    //烟雾报警信号，注意该点只有意大利ENI是跳闸，其他项目是报警不跳闸 
     )                                                                                                                                            
     {
         is_finish = 0;
@@ -477,6 +471,7 @@ static uint16_t PCS_Status_To_RegValue(INT32S status)
     uint64_t now = Timer_GetTick();
 
     /* ---------------- 先判断系统运行状态 ---------------- */
+    
     SYS_State_ENUM state0 = Get_State_Sys(0);
     SYS_State_ENUM state1 = Get_State_Sys(1);
 
@@ -498,11 +493,8 @@ static uint16_t PCS_Status_To_RegValue(INT32S status)
     INT8U raw_alarm_now = 0;
 
     /* 子系统消防 + 公共告警 */
-// GET_INPUT(64905 + fire_base) != 0 ||     /* 消防一级 */
-//         GET_INPUT(64906 + fire_base) != 0 ||     /* 消防二级 */
     if ( GET_INPUT(MVEMS_MV_INPUT_REG.LightGasAlarm) == 1 ||                 /* 轻瓦斯报警 */
-        GET_INPUT(MVEMS_MV_INPUT_REG.SmokeDetectorTrip) == 1 ||                 /* 烟雾报警 */
-        GET_INPUT(MVEMS_MV_INPUT_REG.TripSummaryTotal) == 1)                   /* 测控事故总 */
+        GET_INPUT(MVEMS_MV_INPUT_REG.SmokeDetectorTrip) == 1)                 /* 烟雾报警信号，注意该点只有意大利ENI是跳闸，其他项目是报警不跳闸 */
     {
         raw_alarm_now = 1;
     }
@@ -530,43 +522,56 @@ static uint16_t PCS_Status_To_RegValue(INT32S status)
     /* =========================================================
      * 2) 原始 Trip raw_trip_now
      * ========================================================= */
+    //仅看测控事故总，其他告警不看
     INT8U raw_trip_now = 0;
-    //芬兰、瑞典：辅助变超温跳闸有效，27612为预留点。
-    if((sys_cfg->measure_protocol[0] ==MEASURE_FINLAND_KORK) ||
-       (sys_cfg->measure_protocol[0] ==MEASURE_FINLAND_KAN) ||
-       (sys_cfg->measure_protocol[0] == MEASURE_SWEDEN_13_8MW)||
-       (sys_cfg->measure_protocol[0] == MEASURE_SWEDEN_6_25MW))
-    {
-        raw_trip_now = (GET_INPUT(MVEMS_MV_INPUT_REG.UltraLowOilLevelTrip) != 0) ||   /* 油位超低跳闸 */
-        (GET_INPUT(MVEMS_MV_INPUT_REG.OilUltraHighTempTrip) != 0) ||   /* 超温跳闸 */
-        (GET_INPUT(MVEMS_MV_INPUT_REG.HeavyGasTrip) != 0) ||   /* 重瓦斯跳闸 */
-        (GET_INPUT(MVEMS_MV_INPUT_REG.PressureReliefTrip) != 0) ||   /* 压力释放阀动作 */
-        (GET_INPUT(MVEMS_MV_INPUT_REG.EmergencyStop) != 0) ||   /* 应急跳闸 */
-        (GET_INPUT(MVEMS_MV_INPUT_REG.AuxTransformerOverTempTrip) != 0);     /* 辅助变超高温报警 */
-    }
-    else if((sys_cfg->measure_protocol[0] == MEASURE_UK_10MW)||(sys_cfg->measure_protocol[0] == MEASURE_UK_5_5MW))
-    {
-        /* 英国27612..27618为保留点，不参与故障联动。 */
-        raw_trip_now = (GET_INPUT(MVEMS_MV_INPUT_REG.UltraLowOilLevelTrip) != 0) ||   /* 油位超低跳闸 */
-        (GET_INPUT(MVEMS_MV_INPUT_REG.OilUltraHighTempTrip) != 0) ||   /* 超温跳闸 */
-        (GET_INPUT(MVEMS_MV_INPUT_REG.HeavyGasTrip) != 0) ||   /* 重瓦斯跳闸 */
-        (GET_INPUT(MVEMS_MV_INPUT_REG.PressureReliefTrip) != 0) ||   /* 压力释放阀动作 */
-        (GET_INPUT(MVEMS_MV_INPUT_REG.EmergencyStop) != 0);    /* 应急跳闸 */
-    }
-    else //意大利项目
-    {
-        raw_trip_now = (GET_INPUT(MVEMS_MV_INPUT_REG.UltraLowOilLevelTrip) != 0) ||   /* 油位超低跳闸 */
-        (GET_INPUT(MVEMS_MV_INPUT_REG.OilUltraHighTempTrip) != 0) ||   /* 超温跳闸 */
-        (GET_INPUT(MVEMS_MV_INPUT_REG.HeavyGasTrip) != 0) ||   /* 重瓦斯跳闸 */
-        (GET_INPUT(MVEMS_MV_INPUT_REG.PressureReliefTrip) != 0) ||   /* 压力释放阀动作 */
-        (GET_INPUT(MVEMS_MV_INPUT_REG.WindingOverTempTrip) != 0) ||   /* 绕组超温跳闸 */
-        (GET_INPUT(MVEMS_MV_INPUT_REG.EmergencyStop) != 0) ||   /* 应急跳闸 */
-        (GET_INPUT(MVEMS_MV_INPUT_REG.AuxTransformerOverTempTrip) != 0);     /* 辅助变超高温报警 */
-    }   
+    if(GET_INPUT(MVEMS_MV_INPUT_REG.TripSummaryTotal) == 1)
+        raw_trip_now = 1;
+    // //芬兰、瑞典：辅助变超温跳闸有效，27612为预留点。
+    // if((sys_cfg->measure_protocol[0] ==MEASURE_FINLAND_KORK) ||
+    //    (sys_cfg->measure_protocol[0] ==MEASURE_FINLAND_KAN) ||
+    //    (sys_cfg->measure_protocol[0] == MEASURE_SWEDEN_13_8MW)||
+    //    (sys_cfg->measure_protocol[0] == MEASURE_SWEDEN_6_25MW))
+    // {
+    //     raw_trip_now = (GET_INPUT(MVEMS_MV_INPUT_REG.UltraLowOilLevelTrip) != 0) ||   /* 油位超低跳闸 */
+    //     (GET_INPUT(MVEMS_MV_INPUT_REG.OilUltraHighTempTrip) != 0) ||   /* 超温跳闸 */
+    //     (GET_INPUT(MVEMS_MV_INPUT_REG.HeavyGasTrip) != 0) ||   /* 重瓦斯跳闸 */
+    //     (GET_INPUT(MVEMS_MV_INPUT_REG.PressureReliefTrip) != 0) ||   /* 压力释放阀动作 */
+    //     (GET_INPUT(MVEMS_MV_INPUT_REG.EmergencyStop) != 0) ||   /* 应急跳闸 */
+    //     (GET_INPUT(MVEMS_MV_INPUT_REG.AuxTransformerOverTempTrip) != 0);     /* 辅助变超高温报警 */
+    // }
+    // else if((sys_cfg->measure_protocol[0] == MEASURE_UK_10MW)||(sys_cfg->measure_protocol[0] == MEASURE_UK_5_5MW))
+    // {
+    //     /* 英国27612..27618为保留点，不参与故障联动。 */
+    //     raw_trip_now = (GET_INPUT(MVEMS_MV_INPUT_REG.UltraLowOilLevelTrip) != 0) ||   /* 油位超低跳闸 */
+    //     (GET_INPUT(MVEMS_MV_INPUT_REG.OilUltraHighTempTrip) != 0) ||   /* 超温跳闸 */
+    //     (GET_INPUT(MVEMS_MV_INPUT_REG.HeavyGasTrip) != 0) ||   /* 重瓦斯跳闸 */
+    //     (GET_INPUT(MVEMS_MV_INPUT_REG.PressureReliefTrip) != 0) ||   /* 压力释放阀动作 */
+    //     (GET_INPUT(MVEMS_MV_INPUT_REG.EmergencyStop) != 0);    /* 应急跳闸 */
+    // }
+    // else if(sys_cfg->measure_protocol[0] == MEASURE_NETHERLANDS)//荷兰项目
+    // {
+    //     raw_trip_now = (GET_INPUT(MVEMS_MV_INPUT_REG.UltraLowOilLevelTrip) != 0) ||   /* 油位超低跳闸 */
+    //     (GET_INPUT(MVEMS_MV_INPUT_REG.OilUltraHighTempTrip) != 0) ||   /* 超温跳闸 */
+    //     (GET_INPUT(MVEMS_MV_INPUT_REG.HeavyGasTrip) != 0) ||   /* 重瓦斯跳闸 */
+    //     (GET_INPUT(MVEMS_MV_INPUT_REG.PressureReliefTrip) != 0) ||   /* 压力释放阀动作 */
+    //     (GET_INPUT(MVEMS_MV_INPUT_REG.WindingOverTempTrip) != 0) ||   /* 绕组超温跳闸 */
+    //     (GET_INPUT(MVEMS_MV_INPUT_REG.EmergencyStop) != 0) ||   /* 应急跳闸 */
+    // }   
+    // else //意大利项目
+    // {
+    //     raw_trip_now = (GET_INPUT(MVEMS_MV_INPUT_REG.UltraLowOilLevelTrip) != 0) ||   /* 油位超低跳闸 */
+    //     (GET_INPUT(MVEMS_MV_INPUT_REG.OilUltraHighTempTrip) != 0) ||   /* 超温跳闸 */
+    //     (GET_INPUT(MVEMS_MV_INPUT_REG.HeavyGasTrip) != 0) ||   /* 重瓦斯跳闸 */
+    //     (GET_INPUT(MVEMS_MV_INPUT_REG.PressureReliefTrip) != 0) ||   /* 压力释放阀动作 */
+    //     (GET_INPUT(MVEMS_MV_INPUT_REG.WindingOverTempTrip) != 0) ||   /* 绕组超温跳闸 */
+    //     (GET_INPUT(MVEMS_MV_INPUT_REG.EmergencyStop) != 0) ||   /* 应急跳闸 */
+    //     (GET_INPUT(MVEMS_MV_INPUT_REG.AuxTransformerOverTempTrip) != 0);     /* 辅助变超高温报警 */
+    // }   
 
     if (raw_trip_now)
     {
         raw_alarm_now = 1;
+        LOG_INFO("TripSummaryTotal is:%d!", MVEMS_MV_INPUT_REG.TripSummaryTotal);
     }
 
     /* =========================================================
@@ -628,7 +633,6 @@ static uint16_t PCS_Status_To_RegValue(INT32S status)
         for (int i = 25800; i < 26000; i++) SET_INPUT(i, 0);
         //测控
         for (int i = 27600; i < 28000; i++) SET_INPUT(i, 0);
-        
         INT16U measureval = (INT16U)GET_INPUT(STATUS_WORD2);
         measureval &= (INT16U)~(1u << 8);
         SET_INPUT(STATUS_WORD2, measureval);
@@ -639,7 +643,23 @@ static uint16_t PCS_Status_To_RegValue(INT32S status)
         measureval |= (INT16U)(1u << 8);
         SET_INPUT(STATUS_WORD2, measureval);
     }
-
+    //荷兰项目功率分析仪
+    if (sys_cfg->measure_protocol[0] == MEASURE_NETHERLANDS)
+    {
+        for (INT8U j = 0;  (j < sys_cfg->analyzerNum) && (j < MAX_ANALYZER_NUM); j++)
+        {
+            if (Get_Analyzer_Comm(j)==IsFault)
+            {
+                for (int i = 0; i < 200; i++)
+                {
+                    SET_INPUT(25400 + 200 *j + i, 0);
+                }
+            }
+            INT16U val = (INT16U)GET_INPUT(STATUS_WORD2);
+            WriteBit(val, (11+j), (IsFault!=Get_Analyzer_Comm(j)));//必须加()括号，否则优先级问题
+            SET_INPUT(STATUS_WORD2, val);
+        }
+    }
     /* EMS通信断联：更新EMS通讯状态 */
     if (ems_comm_fault)
     {
@@ -669,7 +689,7 @@ static uint16_t PCS_Status_To_RegValue(INT32S status)
         upsval |= (INT16U)(1u << 9);
         SET_INPUT(STATUS_WORD2, upsval);
     }
-
+    
     /* =========================================================
      * 6) BMS 通信断联清点位
      * ========================================================= */
@@ -745,7 +765,7 @@ static uint16_t PCS_Status_To_RegValue(INT32S status)
                      sys_num, sub_num, GET_INPUT(64906 + fire_base));
 
         if (GET_INPUT(MVEMS_MV_INPUT_REG.LightGasAlarm) == 1) LOG_INFO("reason: transformer gas alarm");
-        if (GET_INPUT(MVEMS_MV_INPUT_REG.SmokeDetectorTrip) == 1) LOG_INFO("reason: smoke alarm");
+        if (GET_INPUT(MVEMS_MV_INPUT_REG.SmokeDetectorTrip) == 1) LOG_INFO("reason: smoke alarm"); // 烟雾报警信号，注意该点只有意大利ENI是跳闸，其他项目是报警不跳闸
         if (GET_INPUT(MVEMS_MV_INPUT_REG.TripSummaryTotal) == 1) LOG_INFO("reason: measure fault summary");
         //芬兰项目、英国项目有综保事故总
         if((sys_cfg->measure_protocol[0] ==MEASURE_FINLAND_KORK)|| 
@@ -758,18 +778,44 @@ static uint16_t PCS_Status_To_RegValue(INT32S status)
                 LOG_INFO("reason: RMU RELAY protection summary signal");
             } 
         }
-        if ((((GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[0].SystemFaultWord2) >> 9) & 1u) == 1u) ||
-            (((GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[1].SystemFaultWord2) >> 9) & 1u) == 1u)||
-            (((GET_INPUT(PCS_TAIDA_MODULE_INPUT_REG[1].SystemFaultWord2) >> 9) & 1u) == 1u)||
-            (((GET_INPUT(PCS_TAIDA_MODULE_INPUT_REG[3].SystemFaultWord2) >> 9) & 1u) == 1u)
-        )
-        {
-            LOG_INFO("reason: PCS fault word2 smoke bit");
-        }
+        if (((GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[0].SystemFaultWord2) >> 9) & 1u) == 1u)
+            LOG_INFO("reason: PCS group 1 fault word2 smoke bit");
+        if (((GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[1].SystemFaultWord2) >> 9) & 1u) == 1u)
+            LOG_INFO("reason: PCS group 2 fault word2 smoke bit");
+        if (((GET_INPUT(PCS_TAIDA_MODULE_INPUT_REG[1].SystemFaultWord2) >> 9) & 1u) == 1u)
+            LOG_INFO("reason: PCS module 2 fault word2 smoke bit");
+         if (((GET_INPUT(PCS_TAIDA_MODULE_INPUT_REG[3].SystemFaultWord2) >> 9) & 1u) == 1u)
+            LOG_INFO("reason: PCS module 4 fault word2 smoke bit");
 
         if (raw_trip_now)
         {
             LOG_INFO("reason: RMU Trip active");
+
+            if (GET_INPUT(MVEMS_MV_INPUT_REG.UltraLowOilLevelTrip) != 0)
+                LOG_INFO("reason: ultra-low oil level trip");
+            if (GET_INPUT(MVEMS_MV_INPUT_REG.OilUltraHighTempTrip) != 0)
+                LOG_INFO("reason: ultra-high oil temperature trip");
+            if (GET_INPUT(MVEMS_MV_INPUT_REG.HeavyGasTrip) != 0)
+                LOG_INFO("reason: heavy gas trip");
+            if (GET_INPUT(MVEMS_MV_INPUT_REG.PressureReliefTrip) != 0)
+                LOG_INFO("reason: pressure relief trip");
+            if (GET_INPUT(MVEMS_MV_INPUT_REG.EmergencyStop) != 0)
+                LOG_INFO("reason: emergency stop trip");
+
+            const INT8U measure_protocol = sys_cfg->measure_protocol[0];
+            const bool is_uk = (measure_protocol == MEASURE_UK_10MW) ||
+                               (measure_protocol == MEASURE_UK_5_5MW);
+            if (!is_uk &&
+                measure_protocol != MEASURE_FINLAND_KORK &&
+                measure_protocol != MEASURE_FINLAND_KAN &&
+                measure_protocol != MEASURE_SWEDEN_13_8MW &&
+                measure_protocol != MEASURE_SWEDEN_6_25MW &&
+                GET_INPUT(MVEMS_MV_INPUT_REG.WindingOverTempTrip) != 0)
+                LOG_INFO("reason: winding over-temperature trip");
+
+            if (!is_uk && measure_protocol != MEASURE_NETHERLANDS &&
+                GET_INPUT(MVEMS_MV_INPUT_REG.AuxTransformerOverTempTrip) != 0)
+                LOG_INFO("reason: auxiliary transformer over-temperature trip");
         }
 
         if (measu_comm_fault) LOG_INFO("reason: MEASU comm lost");

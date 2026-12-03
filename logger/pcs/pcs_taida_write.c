@@ -465,7 +465,7 @@ static void PCS_Taida_Write(int num)
         }
         INT32S idx = Taida_Addr_From_Index(pcs_num_mask+1, addr);
         if (idx < 0) {
-            LOG_INFO("PCS[%d] invalid mapped address: %u", num, addr);
+            LOG_INFO("PCS[%d] invalid mapped add: %u", num, addr);
             continue;
         }
         
@@ -661,7 +661,7 @@ static void PCS_Taida_Write_DataProcess(const unsigned char *ptr, int num)
     LOG_INFO("end_ts  : %ld.%09ld", t1.tv_sec, t1.tv_nsec);
     LOG_INFO("RTT = %.3f us", rtt_us);
     Hex_To_String(LogStr, sizeof(LogStr), (const unsigned char *)pbuf, 30);
-    LOG_INFO("LC Receive PCS 0x06, address:%d, buffer => %s", temp.D16, LogStr);
+    LOG_INFO("LC->PCS 0x06, add:%d, buf=> %s", temp.D16, LogStr);
 
     }
     else if (pbuf[7] == 0x10)
@@ -669,7 +669,7 @@ static void PCS_Taida_Write_DataProcess(const unsigned char *ptr, int num)
         temp.D8[1] = pbuf[8]; // 寄存器地址H
         temp.D8[0] = pbuf[9]; // 寄存器地址L
         Hex_To_String(LogStr, sizeof(LogStr), (const unsigned char *)pbuf, 40);
-        LOG_INFO("LC Receive PCS 0x10, address:%d, buffer => %s", temp.D16, LogStr);
+        LOG_INFO("LC->PCS 0x10, add:%d, buf=> %s", temp.D16, LogStr);
     }
     else if (pbuf[7] == 0x04)
     {
@@ -2754,7 +2754,7 @@ int Controlword_Bit(uint16_t address, uint8_t val01,int num)
         else      word &= (INT16U)~mask;             /* 清位 */
     }
 
-    LOG_INFO("要发送的地址是%d,要发送的数值是%d",position->reg_addr,word);
+    LOG_INFO("send add is %d,send word is %d",position->reg_addr,word);
     Modbus_TCP_Write06_SingleRegist(socket_Taida_Pcs[num],
                                     PCS_Taida_SLAVE_ADDR,
                                     position->reg_addr,

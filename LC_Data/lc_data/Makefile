@@ -32,7 +32,7 @@ $(OBJ_DIR)/%.o: ./%.c
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(OBJ_DIR)/db_work.o: history_columns.h uk_history_columns.h finland_history_columns.h sweden_history_columns.h italy_history_columns.h
+$(OBJ_DIR)/db_work.o: history_columns.h uk_history_columns.h finland_history_columns.h sweden_history_columns.h italy_history_columns.h netherlands_history_columns.h
 
 # 库对象构建规则
 $(LIB_OBJ_DIR)/%.o: ../lib/%.c

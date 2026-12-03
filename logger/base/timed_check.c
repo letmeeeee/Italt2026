@@ -26,6 +26,8 @@ static volatile INT8U measu_comm_fault[MAX_MEASU_NUM] = {0};            //测控
 static volatile INT8U gas_comm_fault[MAX_GAS_NUM] = {0};                //气体传感器通讯故障标志位，1-通讯故障，0-正常
 static volatile INT8U ups_comm_fault[MAX_UPS_NUM] = {0};                //UPS通讯故障标志位，1-通讯故障，0-正常
 static volatile INT8U ac_meter_comm_fault[MAX_AC_METER_NUM] = {0};      //AC电表通讯故障标志位，1-通讯故障，0-正常
+static volatile INT8U analyzer_comm_fault[MAX_ANALYZER_NUM] = {0};      //功率分析仪通讯故障标志位
+
 INT8U Get_BMS_Comm(INT8U num)
 {
 if((num < 0) || (num >= MAX_BMS_NUM))
@@ -49,6 +51,28 @@ Reset_Timer(BMS_TIMER_BASE + num);    //没有故障，则自动把定时器复�
 }
 
 
+
+INT8U Get_Analyzer_Comm(INT8U num)
+{
+    if (num >= MAX_ANALYZER_NUM)
+    {
+        return TIMED_CHECK_OUT_BOUNDS;
+    }
+    return analyzer_comm_fault[num];
+}
+
+void Set_Analyzer_Comm(INT8U num, INT8U status, INT8U isreset)
+{
+    if (num >= MAX_ANALYZER_NUM)
+    {
+        return;
+    }
+    analyzer_comm_fault[num] = status;
+    if ((status == IsNoFault) && (isreset == TRUE))
+    {
+        Reset_Timer(ANALZYER_TIMER_BASE + num);
+    }
+}
 
 INT8U Get_EMS_Comm(INT8U num)
 {
@@ -79,6 +103,12 @@ int i = 0;
 for(i = 0; i < MAX_BMS_NUM; i++)
 {
 Set_BMS_Comm(i, IsNoFault,TRUE);
+}
+
+//清除分析仪通讯故障位
+for(i = 0; i < MAX_ANALYZER_NUM; i++)
+{
+Set_Analyzer_Comm(i, IsNoFault, TRUE);
 }
 
 }
@@ -307,6 +337,7 @@ LOG_INFO("%s-%d timeout fault removal: [134:%x] ", dev_name, i, SystemTotalData[
 
 
 
+
 /**
  * @brief  定时任务集合
  * @note
@@ -351,6 +382,10 @@ Check_Dev_Timeout("MEASU", 1, MEASU_TIMER_BASE, MEASU_TIMEOUT_CNT, Set_MEASU_Com
 
 //pcs超时检测2
 Check_Dev_Timeout("UPS", 1, UPS_TIMER_BASE, UPS_TIMEOUT_CNT, Set_UPS_Comm, Get_UPS_Comm, 156);
+
+//功率分析仪超时检测
+Check_Dev_Timeout("ANALYZER", sys_cfg->analyzerNum, ANALZYER_TIMER_BASE, ANALZYER_TIMEOUT_CNT, Set_Analyzer_Comm, Get_Analyzer_Comm, 157);
+
 
 
 usleep(10 * 1000); //10ms

@@ -67,6 +67,15 @@ static void Cem_DataProcess(const unsigned char *ptr, int num)
                     CEM9000_SWEDEN_INPUT(temp.D16+i, RegVal.D16);
                 }
             }
+            else if (sys_cfg->measure_protocol[0] == MEASURE_NETHERLANDS)
+            {
+                for (i = 0; (i < (pbuf[8]/2)) && ((i*2) < PCS_BUFF_LEN); i++)
+                {
+                    RegVal.D8[1] = pbuf[dataddr++];
+                    RegVal.D8[0] = pbuf[dataddr++];
+                    CEM9000_NETHERLANDS_INPUT(temp.D16+i, RegVal.D16);
+                }
+            }
             else if ((sys_cfg->measure_protocol[0] == MEASURE_UK_10MW)||(sys_cfg->measure_protocol[0] == MEASURE_UK_5_5MW))
             {
                 for (i = 0; (i < (pbuf[8]/2)) && ((i*2) < PCS_BUFF_LEN); i++)
@@ -148,6 +157,18 @@ static void Cem_DataProcess(const unsigned char *ptr, int num)
                         RegVal.D8[1] = pbuf[dataddr++];
                         RegVal.D8[0] = pbuf[dataddr++];
                         index = Cem9000_Sweden_INPUT_INDEX(temp.D16+i);
+                        if (index >= 0) {
+                            SET_INPUT(index, RegVal.D16);
+                        }
+                    }
+                }
+                else if (sys_cfg->measure_protocol[0] == MEASURE_NETHERLANDS)
+                {
+                    for (i = 0; (i < (pbuf[8]/2)) && ((i*2) < PCS_BUFF_LEN); i++)
+                    {
+                        RegVal.D8[1] = pbuf[dataddr++];
+                        RegVal.D8[0] = pbuf[dataddr++];
+                        index = Cem9000_Netherlands_INPUT_INDEX(temp.D16+i);
                         if (index >= 0) {
                             SET_INPUT(index, RegVal.D16);
                         }
@@ -283,6 +304,11 @@ void Cem9000_Task(const char *arg)
                         tmp_size4 = cem9000size4;
                         tmp_size2 = cem9000size2;
                     }
+                    else if (sys_cfg->measure_protocol[0] == MEASURE_NETHERLANDS)
+                    {
+                        tmp_size4 = cem9000_netherlands_size4;
+                        tmp_size2 = cem9000_netherlands_size2;
+                    }
                     else if ((sys_cfg->measure_protocol[0] == MEASURE_UK_10MW) || (sys_cfg->measure_protocol[0] == MEASURE_UK_5_5MW))
                     {
                         tmp_size4 = cem9000_uk_size4;
@@ -300,6 +326,7 @@ void Cem9000_Task(const char *arg)
                             {
                                 Cem9000_Write_Flag=false;
                                 Modbus_TCP_Write05_SingleCoil(socket_fd, Cem9000_SLAVE_ADDR, Cem9000_Addr, Cem9000_Control_Value, CMD_DELAY_200);
+                                LOG_INFO("LC->M&C 0x05, add:%d, val:%d", Cem9000_Addr, Cem9000_Control_Value);
                             }
                             loop++;
                             break;
@@ -308,6 +335,7 @@ void Cem9000_Task(const char *arg)
                             {
                                 measurecloseflag=false;
                                 Modbus_TCP_Write05_SingleCoil(socket_fd, Cem9000_SLAVE_ADDR, high_vol_switch_addr, 0X0000, CMD_DELAY_200);
+                                LOG_INFO("LC->M&C 0x05, high_vol_switch_addr, val:0");
                             }
                             loop++;
                             break; 

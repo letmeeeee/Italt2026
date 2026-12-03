@@ -13,6 +13,7 @@
     */
 
     #include "main.h"
+    #include "umg801.h"
     #include <linux/netlink.h> 
     INT8U BusType = 0;//用于定义PCS支路的类型
     int SubNumGlobe = 0;//状态机子系统的数量
@@ -688,6 +689,16 @@ void *nvme_log_monitor_thread(void *arg)
         usleep(10*1000);
     }
 
+
+    pthread_t new_analyzer[MAX_ANALYZER_NUM] = {0};
+    for (i = 0;  (i < sys_cfg->analyzerNum) && (i < MAX_ANALYZER_NUM); i++)
+    {
+        if (sys_cfg->analyzer_ip[i][0] != '\0' &&
+            pthread_create(&new_analyzer[i], &thread_attr, UMG801_Task, &pthread_index[i]) != 0)
+        {
+            LOG_INFO("UMG801-%d: failed to start polling thread", i + 1);
+        }
+    }
 
     pthread_t new_cem9000= 0;
     if (sys_cfg->measure_protocol[0]>=0)

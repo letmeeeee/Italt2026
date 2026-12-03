@@ -8,12 +8,12 @@
  * The 10 MW layout is the base; three alarm/status positions are reserved
  * in the 5.5 MW layout. Merged values use the stored low-word address.
  */
-static const HistoryColumn italyMeterColumns[] = {
-    {25363, "Forward Active Energy (Secondary Value)"},
-    {25365, "Reverse Active Energy (Secondary Value)"},
-    {25369, "Forward Reactive Energy (Secondary Value)"},
-    {25371, "Reverse Reactive Energy (Secondary Value)"},
-};
+// static const HistoryColumn italyMeterColumns[] = {
+//     {25363, "Forward Active Energy (Secondary Value)"},
+//     {25365, "Reverse Active Energy (Secondary Value)"},
+//     {25369, "Forward Reactive Energy (Secondary Value)"},
+//     {25371, "Reverse Reactive Energy (Secondary Value)"},
+// };
 
 static const HistoryColumn italyMvColumns[] = {
     {25031, "High-Voltage Temperature Controller - Temperature"},

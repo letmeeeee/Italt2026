@@ -133,6 +133,7 @@ typedef struct
 #define MEASURE_UK_5_5MW        (6)     //英国5.5MW项目
 #define MEASURE_SWEDEN_13_8MW   (7)     //瑞典4PCS项目
 #define MEASURE_SWEDEN_6_25MW   (8)     //瑞典2PCS项目
+#define MEASURE_NETHERLANDS     (9)     //荷兰4PCS项目
 
 
 //参数设置

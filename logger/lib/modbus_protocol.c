@@ -212,7 +212,7 @@ void Modbus_TCP_Write_Single(int socket_fd, INT8U device_id, INT8U cmd_type, INT
          strcat(LogStr, str_char);
          strcat(LogStr, " ");
      }
-     LOG_INFO("F06,fd:%d,id:%d, buf => %s", socket_fd, device_id, LogStr);
+     LOG_INFO("F06,fd:%d,id:%d, buf=> %s", socket_fd, device_id, LogStr);
     //在服务器断开链接时，防止程序中断
     signal(SIGPIPE, SIG_IGN);
     //命令下发后延迟读取
@@ -259,7 +259,7 @@ void Modbus_TCP_Write_Heart(int socket_fd, INT8U device_id, INT8U cmd_type, INT1
          strcat(LogStr, str_char);
          strcat(LogStr, " ");
      }
-   //  LOG_INFO("F06,fd:%d,id:%d, buf => %s", socket_fd, device_id, LogStr);
+   //  LOG_INFO("F06,fd:%d,id:%d, buf=> %s", socket_fd, device_id, LogStr);
     //在服务器断开链接时，防止程序中断
     signal(SIGPIPE, SIG_IGN);
     //命令下发后延迟读取
@@ -322,7 +322,7 @@ void Modbus_TCP_Write_Multiple(int socket_fd, INT8U device_id, INT16U start_addr
          strcat(LogStr, str_char);
          strcat(LogStr, " ");
      }
-     LOG_INFO("F10,fd:%d,id:%d, buf => %s", socket_fd, device_id, LogStr);
+     LOG_INFO("F10,fd:%d,id:%d, buf=> %s", socket_fd, device_id, LogStr);
     signal(SIGPIPE, SIG_IGN);
     //命令下发后延迟读取
     usleep(delay_time);

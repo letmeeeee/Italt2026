@@ -442,7 +442,7 @@ static void *Server_Handle_Data(void *arg)
                         {
                             if ((bmsnum < 0) || (bmsnum >= 4))
                             {
-                                LOG_INFO("invalid address:%d", Temp.D16);
+                                LOG_INFO("invalid add:%d", Temp.D16);
                                 continue;
                             }
                         }
@@ -450,7 +450,7 @@ static void *Server_Handle_Data(void *arg)
                         {
                             if ((bmsnum < 0) || (bmsnum >= 8))
                             {
-                                LOG_INFO("invalid address:%d", Temp.D16);
+                                LOG_INFO("invalid add:%d", Temp.D16);
                                 continue;
                             }
                         }
@@ -520,7 +520,7 @@ static void *Server_Handle_Data(void *arg)
                         pcsnum = PCSnum_calculate(Temp.D16);
                         if (pcsnum < 0)
                         {
-                            LOG_INFO("invalid address:%d", Temp.D16);
+                            LOG_INFO("invalid add:%d", Temp.D16);
                             continue;
                         }
                         sys_num = (pcsnum >= 2) ? 1 : 0;
@@ -630,7 +630,7 @@ static void *Server_Handle_Data(void *arg)
                             }
                             Hex_To_String(logstr, sizeof(logstr), (const unsigned char *)buffer, dump_len);
                         }
-                        LOG_INFO("EMS set 0x10, address:%d, register length:%d,buffer => %s", Temp.D16, MLen, logstr);
+                        LOG_INFO("EMS set 0x10, add:%d, register len:%d,buf=> %s", Temp.D16, MLen, logstr);
                     }
                     // 系统对时
                     if (AddrStar == SYS_SYNC_TIEM_ADDR)
@@ -804,7 +804,7 @@ static void *Server_Handle_Data(void *arg)
 
                     if (false == is_sub)
                     {
-                        LOG_INFO("EMS set 0x06, address:%d -> data:%d", Temp.D16, (int16_t)RegVal.D16);
+                        LOG_INFO("EMS set 0x06, add:%d -> data:%d", Temp.D16, (int16_t)RegVal.D16);
                     }
                     // 系统对时
                     if ((Temp.D16 >= SYS_SYNC_TIEM_ADDR) && (Temp.D16 <= SYS_SYNC_TIEM_ADDR + 5))

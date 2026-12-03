@@ -465,6 +465,23 @@ int CEM9000_UK_INPUT(INT16U address, INT16U value)
     return 0;
 }
 
+/* Netherlands source 1000..1021 contains 342 bit positions. */
+int CEM9000_NETHERLANDS_INPUT(INT16U address, INT16U value)
+{
+    INT8U bit;
+    int point, index;
+
+    if (address < Cem9000_Addr2 || address >= Cem9000_Addr2 + cem9000_netherlands_size2) return -10;
+    for (bit = 0; bit < BITS_PER_REG; ++bit) {
+        point = (address - Cem9000_Addr2) * BITS_PER_REG + bit;
+        index = Cem9000_Netherlands_YX_INDEX(point);
+        if (index >= 0) {
+            SET_INPUT(index, (value >> bit) & 0x1u);
+        }
+    }
+    return 0;
+}
+
 int CEM9000_HOLD(INT16S value)
 {
 
@@ -1361,7 +1378,7 @@ const MVEMS_MV_INPUT_ADDR_t MVEMS_MV_INPUT_REG = {
     .UltraLowOilLevelTrip      = 27611,
     .WindingOverTempTrip       = 27612,
     .AuxTransformerOverTempTrip= 27613,
-    .SmokeDetectorTrip         = 27619,
+    .SmokeDetectorTrip         = 27619, /* 27619  烟感报警跳闸 注意该点只有意大利ENI是跳闸，其他项目是报警不跳闸*/
     .G02BreakerOpen            = 27631,
     .G02BreakerClosed          = 27632,
     .EmergencyStop             = 27650,

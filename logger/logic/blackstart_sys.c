@@ -362,6 +362,7 @@ static void Event_Init_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_sta
     }
       Clear_In_Sys(sys_num);
       
+    //   LOG_INFO("event_in :%d,sys_num : %d", event_in[sys_num],sys_num);
     if (init_flag[sys_num] == 0) {
         last_time[sys_num]  = Timer_GetTick();
         init_flag[sys_num]  = 1;
@@ -393,6 +394,23 @@ static void Island_Clear_Fault(INT8U sys_num)
                  (unsigned)(sys_num + 1), (unsigned)pcsreq.addr);
 }
 
+/**
+ * @brief 检查系统故障状态并更新事件ID
+ * 
+ * 该函数检查指定系统的故障状态，包括子系统故障和系统故障总信号。
+ * 如果检测到故障，将更新对应的事件ID并记录故障发生时间。
+ * 
+ * @param[out] eid 事件ID数组指针，用于存储检测到的事件ID
+ * @param[in] sys_num 系统编号，指定要检查的系统
+ * @param[in] real_state 系统实际状态（当前未使用）
+ * 
+ * @note 函数会检查以下故障条件：
+ *       - 任意子系统处于故障状态
+ *       - 系统故障总信号有效
+ *       - 调试模式下模拟故障状态
+ * 
+ * @note 函数内部维护静态变量s_inited和s_prev_comm_fault用于初始化和通信故障记录
+ */
 void Island_CMD_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state)
 {
     (void)real_state;
@@ -621,6 +639,7 @@ static void Event_Stop_PCS_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real
     INT8U PCS_sys_state = GET_INPUT(17000 + 300 * sys_num + 60); /* 主机PCS当前状态 */
     INT8U PCS_slave_state = GET_INPUT(17000 + 300 * sys_num + 62); /* 从机PCS当前状态 */
 
+   //LOG_INFO("warningflag[%d]:%d",sys_num,warningflag[sys_num]);
    if ((((((PCS_sys_state >> 1 )&1u)== 1)&&(((PCS_sys_state >> 2 )&1u)!= 1)&&(((PCS_sys_state >> 3 )&1u)!= 1))|| (((PCS_sys_state >> 1 )&1u)== 0)|| (((PCS_sys_state >> 4 )&1u)== 1))&&((((PCS_slave_state >>0 )&1u)== 1)||(((PCS_slave_state >>1 )&1u)== 1)||(PCS_slave_state==0)) ) 
    {
     // if (((PCS_sys_state == 2) || (PCS_sys_state == 0)) ) {    
@@ -713,6 +732,7 @@ static void Event_Wait_Trina_Stopped_Check(INT16U *eid, INT8U sys_num, SYS_State
         slave_clean_times[sys_num]=0;
         *(eid + sys_num)   = SYS_EVENT_WAIT_STOPED;
         Clear_Out_Sys(sys_num);
+        // LOG_INFO("qing hu");
     }
 }
 
@@ -1300,6 +1320,7 @@ static void update_global_SYSTEM_STATUS(void)
     if (seen == (1u << 1)) 
     { 
         SET_INPUT(106, g_sys_status_cache[1]); 
+       // LOG_INFO("g_sys_status_cache[1]=%d",g_sys_status_cache[1]);
         if(g_sys_status_cache[1]==13||g_sys_status_cache[1]==14||g_sys_status_cache[1]==23||g_sys_status_cache[1]==24||
         g_sys_status_cache[1]==25||g_sys_status_cache[1]==27)
         {
@@ -1650,6 +1671,7 @@ void SYS_State_Trina_BlackStart_Run(volatile SYS_State_ENUM *state, INT8U sys_nu
             /* 缓存并聚合到全局 106 */
             g_sys_status_cache[sys_num] = out;
             g_sys_status_seen_mask |= (INT8U)(1u << sys_num);
+           // LOG_INFO("sys %d, state %d, out %d,g_sys_status_seen_mask:%d\n", sys_num, state[sys_num], out,g_sys_status_seen_mask);
             update_global_SYSTEM_STATUS();       
             trina_state_list[i].fun((INT16U *)event_id, sys_num, state[sys_num]);
 

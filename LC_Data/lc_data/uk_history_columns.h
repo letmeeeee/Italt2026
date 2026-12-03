@@ -152,7 +152,7 @@ static const HistoryColumn ukMvColumns[] = {
     {27609, "Oil High Temperature Alarm (93°C)"},
     {27610, "Pressure Relief Trip"},
     {27611, "Ultra-Low Oil Level Trip"},
-    {27619, "Smoke Detector Activation Trip Signal"},
+    {27619, "Smoke Detector Activation Alarm Signal"},
     {27620, "Low Oil Level Alarm Signal"},
     {27621, "High-Voltage Room Outer Door Open Signal"},
     {27622, "Low-Voltage Room Outer Door Open Signal"},

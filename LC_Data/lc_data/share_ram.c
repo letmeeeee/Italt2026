@@ -119,6 +119,7 @@
             pRamReg[i] = ((INT16U *)Ram_Logger)[i]; //将共享内存中的数据写入到寄存器映射中
             //printf("Logger[%d] = %d\n", i, pRamReg[i]); // 或用 LOG_INFO
          }
+        
          pthread_mutex_unlock(&ram_mutex);
 
 

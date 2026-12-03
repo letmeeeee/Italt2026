@@ -256,7 +256,7 @@ static void server_handle_data_body(int fd)
                         }
                         Hex_To_String(LogStr, sizeof(LogStr), (const unsigned char *)buffer, dump_len);
                     }
-                    LOG_INFO("whitedevice set 0x10, address:%d, length:%d, buf=>%s", Temp.D16, MLen, LogStr);
+                    LOG_INFO("whitedevice set 0x10, add:%d, length:%d, buf=>%s", Temp.D16, MLen, LogStr);
                 }
 
                 if (AddrStar == SYS_SYNC_TIEM_ADDR) {
@@ -298,7 +298,7 @@ static void server_handle_data_body(int fd)
                 Sendbuffer[11] = buffer[11];
 
                 if (false == is_sub) {
-                    LOG_INFO("whitedevice set 0x06, address:%d -> data:%d", Temp.D16, RegVal.D16);
+                    LOG_INFO("whitedevice set 0x06, add:%d -> data:%d", Temp.D16, RegVal.D16);
                 }
 
                // CEM9000 远方控制逻辑
@@ -772,7 +772,7 @@ static void server_handle_XXTEAdata_body(int fd)
                 //             strcat(LogStr, str_char);
                 //             strcat(LogStr, " ");
                 //         }
-                //         LOG_INFO("whitedevice set 0x10, address:%d, length:%d, buf=>%s", Temp.D16, MLen, LogStr);
+                //         LOG_INFO("whitedevice set 0x10, add:%d, length:%d, buf=>%s", Temp.D16, MLen, LogStr);
                 //     }
 
                 //     if (AddrStar == SYS_SYNC_TIEM_ADDR)
@@ -836,7 +836,7 @@ static void server_handle_XXTEAdata_body(int fd)
                 //     memcpy(&tx_encrypt_buf_local[7], cipherOut, plen_pad);
 
                 //     if (false == is_sub)
-                //         LOG_INFO("whitedevice set 0x06, address:%d -> data:%d", Temp.D16, RegVal.D16);
+                //         LOG_INFO("whitedevice set 0x06, add:%d -> data:%d", Temp.D16, RegVal.D16);
 
                 //     if (Temp.D16 == 33200 && RegVal.D16 == 0xAA) { Cem9000_Write_Flag = true; Cem9000_Addr = 2000; Cem9000_Control_Value = 0xFF00; }
                 //     else if (Temp.D16 == 33200 && RegVal.D16 == 0xEE) { Cem9000_Write_Flag = true; Cem9000_Addr = 2001; Cem9000_Control_Value = 0xFF00; }

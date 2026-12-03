@@ -56,6 +56,7 @@ extern "C" {
 #define MAX_DISIG_NUM           (300)   //300个输入信号
 #define MAX_DOSIG_NUM           (100)   //100个输出信号
 #define MAX_MEASURE_NUM         (10)    //测控装置
+#define MAX_ANALYZER_NUM          (2)     //功率分析仪数量上限
 #define MAX_ETH_NUM             (3)     //设备网口数量
 #define MAX_DI_IGNORE_NUM       (30)    //30个DI屏蔽信号
 #define MAX_SERVER_NUM          (10)    //10个Modbus服务端，对应不同的端口
@@ -166,6 +167,7 @@ extern "C" {
 #define MEASURE_UK_5_5MW        (6)     //英国5.5Mw项目
 #define MEASURE_SWEDEN_13_8MW   (7)     //瑞典4PCS项目
 #define MEASURE_SWEDEN_6_25MW   (8)     //瑞典2PCs项目
+#define MEASURE_NETHERLANDS     (9)     //荷兰4PCs项目
 
 
 
@@ -242,7 +244,7 @@ typedef struct {
     INT8U   sensorNum;                                //消防探头的数量
     INT8U   diSigNum;                                 //本地控制器直连控制的DI信号数量
     INT8U   doSigNum;                                 //本地控制器直连控制的DO信号数量
-    INT8U   wirelessTempNum;                          //
+    INT8U   analyzerNum;                              //功率分析仪数量
     INT8U   debugFlag;                                //20230801新增调试功能标志  
     INT8U   zlogFlag;                                 //20230914新增绝缘电阻日志记录标志  
     unsigned char emsEnable;
@@ -322,6 +324,9 @@ typedef struct {
 
     INT16U  fault_ignore_num;
     INT16U  logic_ignore_num;
+//[ANALYZER_NETWORK]
+    INT8U   analyzer_ip[MAX_ANALYZER_NUM][MAX_IP_LEN];    //功率分析仪IP地址
+    INT16U  analyzer_port[MAX_ANALYZER_NUM];             //网络端口，默认502
 } sysPara;
 
 // 按字节对齐

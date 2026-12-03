@@ -506,7 +506,7 @@ static void PCS_Trina_Write_DataProcess(const unsigned char *ptr, int num)
         // SET_HOLD(address,RegVal.D16);
 
     Hex_To_String(LogStr, sizeof(LogStr), (const unsigned char *)pbuf, 30);
-    LOG_INFO("LC Receive PCS 0x06, address:%d, buffer => %s", temp.D16, LogStr);
+    LOG_INFO("LC->PCS 0x06, add:%d, buf=> %s", temp.D16, LogStr);
 
     }
     else if (pbuf[7] == 0x10)

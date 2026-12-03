@@ -44,6 +44,7 @@ void Init_Device_Status_5MW(void);
 int CEM9000_INPUT(INT16U address, INT16U value);
 int CEM9000_FINLAND_INPUT(INT16U address, INT16U value);
 int CEM9000_UK_INPUT(INT16U address, INT16U value);
+int CEM9000_NETHERLANDS_INPUT(INT16U address, INT16U value);
 int CEM9000_SWEDEN_INPUT(INT16U address, INT16U value);
 int write_bits_by_addr(INT16U addr, INT16U value,INT16U pcs_num);
 int CEM9000_HOLD(INT16S value);
@@ -255,6 +256,44 @@ int CEM9000_HOLD(INT16S value);
   -1 \
 )
 
+/* Netherlands YC -> MV-EMS V0.24: copy both words of each float in order.
+ * Spare source points and reserved public registers are skipped. */
+#define Cem9000_Netherlands_INPUT_INDEX(address) ( \
+  (((address) >= 6) && ((address) < 14)) ? ((address) - 6 + 25856) : /* HV protection currents */ \
+  (((address) >= 14) && ((address) < 76)) ? ((address) - 14 + 27750) : /* system frequency and LV side 1/2 protection */ \
+  (((address) >= 80) && ((address) < 86)) ? ((address) - 80 + 25030) : /* HV temperature/humidity and oil temperature */ \
+  (((address) >= 100) && ((address) < 114)) ? ((address) - 100 + 25306) : /* meter line voltages and currents */ \
+  (((address) >= 114) && ((address) < 116)) ? ((address) - 114 + 25326) : /* total active power */ \
+  (((address) >= 116) && ((address) < 118)) ? ((address) - 116 + 25334) : /* total reactive power */ \
+  (((address) >= 118) && ((address) < 120)) ? ((address) - 118 + 25342) : /* total apparent power */ \
+  (((address) >= 120) && ((address) < 124)) ? ((address) - 120 + 25350) : /* power factor and frequency */ \
+  (((address) >= 124) && ((address) < 128)) ? ((address) - 124 + 25362) : /* active energy */ \
+  (((address) >= 128) && ((address) < 132)) ? ((address) - 128 + 25368) : /* reactive energy */ \
+  (((address) >= 132) && ((address) < 144)) ? ((address) - 132 + 27738) : /* LV side 1/2 measuring currents */ \
+  (((address) >= 144) && ((address) < 148)) ? ((address) - 144 + 25050) : /* HV channel 2 temperature/humidity */ \
+  (((address) >= 152) && ((address) < 160)) ? ((address) - 152 + 25864) : /* protection phase and earth fault currents */ \
+  (((address) >= 162) && ((address) < 174)) ? ((address) - 162 + 25874) : /* protection demand and peak demand currents */ \
+  (((address) >= 174) && ((address) < 178)) ? ((address) - 174 + 27824) : /* air conditioner cabinet temperature/humidity */ \
+  -1 \
+)
+
+/* Netherlands YX: point = (register - 1000) * 16 + bit, LSB first.
+ * YX62 is spare at the source, so the public DI58 (27662) is not written.
+ * Air conditioner points use bit 14 of source registers 1007..1020. */
+#define Cem9000_Netherlands_YX_INDEX(point) ( \
+  (((point) >= 0) && ((point) < 13)) ? ((point) + 27600) : \
+  ((point) == 14) ? 27614 : \
+  ((point) == 16) ? 27616 : \
+  (((point) >= 19) && ((point) < 27)) ? ((point) + 27600) : \
+  (((point) >= 31) && ((point) < 51)) ? ((point) + 27600) : \
+  ((point) == 55) ? 27655 : \
+  ((point) == 61) ? 27661 : \
+  (((point) >= 63) && ((point) < 65)) ? ((point) + 27600) : \
+  (((point) >= 68) && ((point) < 114)) ? ((point) + 27600) : \
+  (((point) >= 126) && ((point) <= 334) && (((point) - 126) % 16 == 0)) ? (27718 + ((point) - 126) / 16) : \
+  -1 \
+)
+
 /* Finland YC source table: 97 float32 values / 194 registers. Map only
  * named points defined by MV-EMS V0.27; source spares and unmatched values
  * return -1. Every mapped float retains its two-register order. */
@@ -348,7 +387,7 @@ int CEM9000_HOLD(INT16S value);
 #define Cem9000_Sweden_YX_INDEX(point) ( \
   (((point) >= 0) && ((point) < 8)) ? ((point) + 27600) : \
   (((point) >= 9) && ((point) < 12)) ? ((point) + 27600) : \
-  (((point) >= 13) && ((point) < 16)) ? ((point) + 27600) : \
+  (((point) >= 13) && ((point) < 18)) ? ((point) + 27600) : \
   (((point) >= 19) && ((point) < 28)) ? ((point) + 27600) : \
   (((point) >= 29) && ((point) < 52)) ? ((point) + 27600) : \
   (((point) >= 53) && ((point) < 55)) ? ((point) + 27600) : \
@@ -733,7 +772,7 @@ typedef struct {
     INT16U UltraLowOilLevelTrip;         /* 27611  油位超低跳闸 */
     INT16U WindingOverTempTrip;          /* 27612  绕组超温跳闸 */
     INT16U AuxTransformerOverTempTrip;   /* 27613  辅助变超高温跳闸 */
-    INT16U SmokeDetectorTrip;            /* 27619  烟感报警跳闸 */
+    INT16U SmokeDetectorTrip;            /* 27619  烟感报警跳闸 注意该点只有意大利ENI是跳闸，其他项目是报警不跳闸*/
     INT16U G02BreakerOpen;               /* 27631  G02柜断路器分闸位置 */
     INT16U G02BreakerClosed;             /* 27632  G02柜断路器合闸位置 */
     INT16U EmergencyStop;                /* 27650  应急跳闸 */

@@ -190,8 +190,11 @@ int main(int argc, char *argv[])
     {
         pthread_index[i] = i;
     }
-
-
+    // 设置输入寄存器的默认值
+    SET_INPUT(218,0xffff);
+    SET_INPUT(219,0xffff);
+    SET_INPUT(220,0xffff);
+    SET_INPUT(228,0xffff);
     // 设置分离式线程属性
     pthread_attr_t thread_attr;
     pthread_attr_init(&thread_attr);

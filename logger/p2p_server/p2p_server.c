@@ -279,7 +279,7 @@ static void* server_handle_data(void *arg)
                         }
                         Hex_To_String(LogStr, sizeof(LogStr), (const unsigned char *)buffer, dump_len);
                     }
-                    LOG_INFO("P2P set 0xA3, address:%d, register length:%d,buffer => %s", Temp.D16, MLen, LogStr);
+                    LOG_INFO("P2P set 0xA3, add:%d, register len:%d,buf=> %s", Temp.D16, MLen, LogStr);
                 }
 
                 // 返信内容
@@ -327,7 +327,7 @@ static void* server_handle_data(void *arg)
                         }
                         Hex_To_String(LogStr, sizeof(LogStr), (const unsigned char *)buffer, dump_len);
                     }
-                    LOG_INFO("P2P set 0xA4, address:%d, register length:%d,buffer => %s", Temp.D16, MLen, LogStr);
+                    LOG_INFO("P2P set 0xA4, add:%d, register len:%d,buf=> %s", Temp.D16, MLen, LogStr);
                 }
 
                 // 返信内容

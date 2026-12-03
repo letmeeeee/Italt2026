@@ -38,4 +38,8 @@ void Cem9000_Task(const char *arg);
 
 
 
+/* Netherlands source point table 2026-11-18. */
+#define cem9000_netherlands_size4 (78)   // YC registers 100..177
+#define cem9000_netherlands_size2 (22)   // YX registers 1000..1021
+
 #endif

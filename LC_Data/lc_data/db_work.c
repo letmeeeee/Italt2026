@@ -18,6 +18,7 @@
 #include "db_work_ex.h"
 #include "timed_work.h"
 #include <linux/netlink.h> 
+#include <math.h>
 // 4: Remote&Local control mode
 // const TableAddressStruct emuTableHoldAddr0 []
 // {
@@ -1001,10 +1002,11 @@ const TableAddressStruct auxTableInputAddr[] =
 };
 
 
-
+//4个pcs机型
 const TableAddressStruct faultTableInputAddr[] =
 	{
-		{107, 107},//emu 1
+		{107, 107},//系统 1
+		{218, 220},//通信状态，与其他故障寄存器不一样，1是通信正常，0是通信异常
 	    {2817, 2846}, //主1PCS 单机故障
 		{3100, 3146}, //从1PCS 单机故障
 		{3417, 3446}, //主2PCS 单机故障
@@ -1027,7 +1029,30 @@ const TableAddressStruct faultTableInputAddr[] =
 		{38039+7*200, 38039+7*200},//BMS 8 对外故障汇总
 };
 
+//2个pcs机型
+// const TableAddressStruct faultTableInputAddr[] =
+// 	{
+// 		{107, 107},//系统 1
+// 		{218, 220},//通信状态，与其他故障寄存器不一样，1是通信正常，0是通信异常
+// 	    {2817, 2846}, //主1PCS 单机故障
+// 		{3417, 3446}, //主2PCS 单机故障
 
+// 		{17066, 17072},//pcsGroup 1 组故障
+// 		{17366, 17372},//pcsGroup 2 组故障
+// 		{25969, 25969},//MV 综保保护总信号
+// 		{27115, 27115},//MV UPS  故障类型
+// 		{27600, 27604},//事故总,告警总,实时事故总,实时告警总,设备故障总
+
+
+// 		{38039, 38039},//BMS 1 对外故障汇总
+// 		{38039+1*200, 38039+1*200},//BMS 2 对外故障汇总
+// 		{38039+2*200, 38039+2*200},//BMS 3 对外故障汇总
+// 		{38039+3*200, 38039+3*200},//BMS 4 对外故障汇总
+// 		{38039+4*200, 38039+4*200},//BMS 5 对外故障汇总
+// 		{38039+5*200, 38039+5*200},//BMS 6 对外故障汇总
+// 		{38039+6*200, 38039+6*200},//BMS 7 对外故障汇总
+// 		{38039+7*200, 38039+7*200},//BMS 8 对外故障汇总
+// };
 /* UK MV-EMS V0.24 register ranges for the MV history table. */
 static const TableAddressStruct ukAuxTableInputAddr[] =
 {
@@ -1205,6 +1230,13 @@ static const TableAddressStruct finlandMeterTableInputAddr[] =
 {
     {25306, 25383},
 };
+
+static const TableAddressStruct netherlandsMeterTableInputAddr[] =
+{
+    {25306, 25371},
+	{25400, 25457},
+	{25600, 25657},
+};
 static const TableAddressStruct finlandAuxTableInputAddr[] =
 {
     {25030, 25035},
@@ -1310,6 +1342,146 @@ static const reg_type_st finlandAuxInputIsNotU16Regs[] =
     {27836, TpyeLcFloat_H},
     {27837, TpyeLcFloat_L},
 };
+/* Netherlands MV-EMS V0.30, input register blocks stored in MV history. */
+static const TableAddressStruct netherlandsAuxTableInputAddr[] =
+{
+    {25030, 25053},
+    {25850, 25885},
+    {27100, 27133},
+    {27600, 27731},
+    {27738, 27827},
+};
+
+static const reg_type_st netherlandsAuxInputIsNotU16Regs[] =
+{
+    {25030, TpyeLcFloat_H},
+    {25031, TpyeLcFloat_L},
+    {25032, TpyeLcFloat_H},
+    {25033, TpyeLcFloat_L},
+    {25034, TpyeLcFloat_H},
+    {25035, TpyeLcFloat_L},
+    {25050, TpyeLcFloat_H},
+    {25051, TpyeLcFloat_L},
+    {25052, TpyeLcFloat_H},
+    {25053, TpyeLcFloat_L},
+    {25850, TpyeLcFloat_H},
+    {25851, TpyeLcFloat_L},
+    {25852, TpyeLcFloat_H},
+    {25853, TpyeLcFloat_L},
+    {25854, TpyeLcFloat_H},
+    {25855, TpyeLcFloat_L},
+    {25856, TpyeLcFloat_H},
+    {25857, TpyeLcFloat_L},
+    {25858, TpyeLcFloat_H},
+    {25859, TpyeLcFloat_L},
+    {25860, TpyeLcFloat_H},
+    {25861, TpyeLcFloat_L},
+    {25862, TpyeLcFloat_H},
+    {25863, TpyeLcFloat_L},
+    {25864, TpyeLcFloat_H},
+    {25865, TpyeLcFloat_L},
+    {25866, TpyeLcFloat_H},
+    {25867, TpyeLcFloat_L},
+    {25868, TpyeLcFloat_H},
+    {25869, TpyeLcFloat_L},
+    {25870, TpyeLcFloat_H},
+    {25871, TpyeLcFloat_L},
+    {25874, TpyeLcFloat_H},
+    {25875, TpyeLcFloat_L},
+    {25876, TpyeLcFloat_H},
+    {25877, TpyeLcFloat_L},
+    {25878, TpyeLcFloat_H},
+    {25879, TpyeLcFloat_L},
+    {25880, TpyeLcFloat_H},
+    {25881, TpyeLcFloat_L},
+    {25882, TpyeLcFloat_H},
+    {25883, TpyeLcFloat_L},
+    {25884, TpyeLcFloat_H},
+    {25885, TpyeLcFloat_L},
+    {27109, TpyeLcUnInt_H},
+    {27110, TpyeLcUnInt_L},
+    {27121, TpyeLcUnInt_H},
+    {27122, TpyeLcUnInt_L},
+    {27738, TpyeLcFloat_H},
+    {27739, TpyeLcFloat_L},
+    {27740, TpyeLcFloat_H},
+    {27741, TpyeLcFloat_L},
+    {27742, TpyeLcFloat_H},
+    {27743, TpyeLcFloat_L},
+    {27744, TpyeLcFloat_H},
+    {27745, TpyeLcFloat_L},
+    {27746, TpyeLcFloat_H},
+    {27747, TpyeLcFloat_L},
+    {27748, TpyeLcFloat_H},
+    {27749, TpyeLcFloat_L},
+    {27750, TpyeLcFloat_H},
+    {27751, TpyeLcFloat_L},
+    {27752, TpyeLcFloat_H},
+    {27753, TpyeLcFloat_L},
+    {27754, TpyeLcFloat_H},
+    {27755, TpyeLcFloat_L},
+    {27756, TpyeLcFloat_H},
+    {27757, TpyeLcFloat_L},
+    {27758, TpyeLcFloat_H},
+    {27759, TpyeLcFloat_L},
+    {27760, TpyeLcFloat_H},
+    {27761, TpyeLcFloat_L},
+    {27762, TpyeLcFloat_H},
+    {27763, TpyeLcFloat_L},
+    {27764, TpyeLcFloat_H},
+    {27765, TpyeLcFloat_L},
+    {27766, TpyeLcFloat_H},
+    {27767, TpyeLcFloat_L},
+    {27768, TpyeLcFloat_H},
+    {27769, TpyeLcFloat_L},
+    {27770, TpyeLcFloat_H},
+    {27771, TpyeLcFloat_L},
+    {27772, TpyeLcFloat_H},
+    {27773, TpyeLcFloat_L},
+    {27774, TpyeLcFloat_H},
+    {27775, TpyeLcFloat_L},
+    {27776, TpyeLcFloat_H},
+    {27777, TpyeLcFloat_L},
+    {27778, TpyeLcFloat_H},
+    {27779, TpyeLcFloat_L},
+    {27780, TpyeLcFloat_H},
+    {27781, TpyeLcFloat_L},
+    {27782, TpyeLcFloat_H},
+    {27783, TpyeLcFloat_L},
+    {27784, TpyeLcFloat_H},
+    {27785, TpyeLcFloat_L},
+    {27786, TpyeLcFloat_H},
+    {27787, TpyeLcFloat_L},
+    {27788, TpyeLcFloat_H},
+    {27789, TpyeLcFloat_L},
+    {27790, TpyeLcFloat_H},
+    {27791, TpyeLcFloat_L},
+    {27792, TpyeLcFloat_H},
+    {27793, TpyeLcFloat_L},
+    {27794, TpyeLcFloat_H},
+    {27795, TpyeLcFloat_L},
+    {27796, TpyeLcFloat_H},
+    {27797, TpyeLcFloat_L},
+    {27798, TpyeLcFloat_H},
+    {27799, TpyeLcFloat_L},
+    {27800, TpyeLcFloat_H},
+    {27801, TpyeLcFloat_L},
+    {27802, TpyeLcFloat_H},
+    {27803, TpyeLcFloat_L},
+    {27804, TpyeLcFloat_H},
+    {27805, TpyeLcFloat_L},
+    {27806, TpyeLcFloat_H},
+    {27807, TpyeLcFloat_L},
+    {27808, TpyeLcFloat_H},
+    {27809, TpyeLcFloat_L},
+    {27810, TpyeLcFloat_H},
+    {27811, TpyeLcFloat_L},
+    {27824, TpyeLcFloat_H},
+    {27825, TpyeLcFloat_L},
+    {27826, TpyeLcFloat_H},
+    {27827, TpyeLcFloat_L},
+};
+
 // 数据库指令字符串
 char sqlstr[32768] = {0};
 uint8_t power_flag=0;
@@ -1320,6 +1492,7 @@ uint8_t power_flag=0;
 #include "finland_history_columns.h"
 #include "sweden_history_columns.h"
 #include "italy_history_columns.h"
+#include "netherlands_history_columns.h"
 
 #define HISTORY_COLUMNS(entries) (entries), (sizeof(entries) / sizeof((entries)[0]))
 #define HISTORY_COLUMN_SQL_SIZE 100
@@ -1342,6 +1515,11 @@ static int is_sweden_history_project(int project_type)
 static int is_italy_history_project(int project_type)
 {
 	return project_type == MEASURE_ITALY_10MW || project_type == MEASURE_ITALY_5_5MW;
+}
+
+static int is_netherlands_history_project(int project_type)
+{
+	return project_type == MEASURE_NETHERLANDS;
 }
 
 static const char *history_column_name(const HistoryColumn *columns, size_t count,
@@ -1381,14 +1559,9 @@ static const char *meter_history_name(unsigned short address, int project_type)
 {
 	if (is_finland_history_project(project_type))
 		return history_column_name(HISTORY_COLUMNS(finlandMeterColumns), address);
-	if (is_italy_history_project(project_type))
-	{
-		const char *name = history_column_name(HISTORY_COLUMNS(italyMeterColumns), address);
-		if (name != NULL)
-			return name;
-		return history_column_name(HISTORY_COLUMNS(commonMeterColumns), address);
-	}
-	if (is_uk_history_project(project_type) || is_sweden_history_project(project_type))
+	if(is_netherlands_history_project(project_type))
+		return history_column_name(HISTORY_COLUMNS(netherlandsMeterColumns), address);
+	if (is_italy_history_project(project_type)||is_uk_history_project(project_type) || is_sweden_history_project(project_type))
 		return history_column_name(HISTORY_COLUMNS(commonMeterColumns), address);
 	return NULL;
 }
@@ -1425,6 +1598,8 @@ static const char *mv_history_name(unsigned short address, int project_type)
 		}
 		return history_column_name(HISTORY_COLUMNS(italyMvColumns), address);
 	}
+	if (is_netherlands_history_project(project_type))
+		return history_column_name(HISTORY_COLUMNS(netherlandsMvColumns), address);
 	if (is_uk_history_project(project_type))
 		return uk_mv_history_name(address, project_type);
 	return NULL;
@@ -2891,6 +3066,11 @@ static void meter_CreateSqlstr(void)
 		input_addr = finlandMeterTableInputAddr;
 		zone = sizeof(finlandMeterTableInputAddr) / sizeof(TableAddressStruct);
 	}
+	else if (sys_cfg->projectType == MEASURE_NETHERLANDS)
+	{
+		input_addr = netherlandsMeterTableInputAddr;
+		zone = sizeof(netherlandsMeterTableInputAddr) / sizeof(TableAddressStruct);
+	}
 	else
 	{
 		input_addr = meterTableInputAddr;
@@ -2901,15 +3081,19 @@ static void meter_CreateSqlstr(void)
 		for (unsigned short add = input_addr[z].start; add <= input_addr[z].end; add++)
 		{
 
-			type = TpyeLcUnShort;
-			for (unsigned short i = 0; i < sizeof(meterInputIsNotU16Regs) / sizeof(reg_type_st); i++)
-			{
-				if (meterInputIsNotU16Regs[i].RegAdd == add)
-				{
-					type = meterInputIsNotU16Regs[i].Type;
-					break;
-				}
-			}
+			// type = TpyeLcUnShort;
+			// for (unsigned short i = 0; i < sizeof(meterInputIsNotU16Regs) / sizeof(reg_type_st); i++)
+			// {
+			// 	if (meterInputIsNotU16Regs[i].RegAdd == add)
+			// 	{
+			// 		type = meterInputIsNotU16Regs[i].Type;
+			// 		break;
+			// 	}
+			// }
+			if ((add & 1) == 0)
+				type = TpyeLcFloat_H;
+			else
+				type = TpyeLcFloat_L;
 			bzero_all(sqlstrtemp);
 			const char *column_name = meter_history_name(add, sys_cfg->projectType);
 			switch (type)
@@ -2956,6 +3140,11 @@ static void meter_InsertSqlstr(int num)
 		input_addr = finlandMeterTableInputAddr;
 		zone = sizeof(finlandMeterTableInputAddr) / sizeof(TableAddressStruct);
 	}
+	else if (sys_cfg->projectType == MEASURE_NETHERLANDS)
+	{
+		input_addr = netherlandsMeterTableInputAddr;
+		zone = sizeof(netherlandsMeterTableInputAddr) / sizeof(TableAddressStruct);
+	}
 	else
 	{
 		input_addr = meterTableInputAddr;
@@ -2969,15 +3158,20 @@ static void meter_InsertSqlstr(int num)
 	{
 		for (unsigned short add = input_addr[z].start; add <= input_addr[z].end; add++)
 		{
-			type = TpyeLcUnShort;
-			for (unsigned short i = 0; i < sizeof(meterInputIsNotU16Regs) / sizeof(reg_type_st); i++)
-			{
-				if (meterInputIsNotU16Regs[i].RegAdd == add)
-				{
-					type = meterInputIsNotU16Regs[i].Type;
-					break;
-				}
-			}
+			// type = TpyeLcUnShort;
+			// for (unsigned short i = 0; i < sizeof(meterInputIsNotU16Regs) / sizeof(reg_type_st); i++)
+			// {
+			// 	if (meterInputIsNotU16Regs[i].RegAdd == add)
+			// 	{
+			// 		type = meterInputIsNotU16Regs[i].Type;
+			// 		break;
+			// 	}
+			// }
+			if ((add & 1) == 0)
+				type = TpyeLcFloat_H;
+			else
+				type = TpyeLcFloat_L;
+
 			bzero_all(sqlstrtemp);
 			switch (type)
 			{
@@ -3050,7 +3244,8 @@ static int Insert_meter_Table(MYSQL *pmysql)
 		if (!is_uk_history_project(sys_cfg->projectType) &&
 			!is_finland_history_project(sys_cfg->projectType) &&
 			!is_sweden_history_project(sys_cfg->projectType) &&
-			!is_italy_history_project(sys_cfg->projectType) && faildnum++ > 10)
+			!is_italy_history_project(sys_cfg->projectType) &&
+			!is_netherlands_history_project(sys_cfg->projectType) && faildnum++ > 10)
 		{
 			faildnum = 0;
 			bzero_all(sqlstr);
@@ -3354,6 +3549,13 @@ static void mv_CreateSqlstr(void)
 		type_count = sizeof(ukAuxInputIsNotU16Regs) / sizeof(reg_type_st);
 		zone = sizeof(ukAuxTableInputAddr) / sizeof(TableAddressStruct);
 	}
+	else if (is_netherlands_history_project(sys_cfg->projectType))
+	{
+		input_addr = netherlandsAuxTableInputAddr;
+		input_type = netherlandsAuxInputIsNotU16Regs;
+		type_count = sizeof(netherlandsAuxInputIsNotU16Regs) / sizeof(reg_type_st);
+		zone = sizeof(netherlandsAuxTableInputAddr) / sizeof(TableAddressStruct);
+	}
 	else
 	{
 		input_addr = auxTableInputAddr;
@@ -3435,6 +3637,13 @@ static void mv_InsertSqlstr(void)
 		type_count = sizeof(ukAuxInputIsNotU16Regs) / sizeof(reg_type_st);
 		zone = sizeof(ukAuxTableInputAddr) / sizeof(TableAddressStruct);
 	}
+	else if (is_netherlands_history_project(sys_cfg->projectType))
+	{
+		input_addr = netherlandsAuxTableInputAddr;
+		input_type = netherlandsAuxInputIsNotU16Regs;
+		type_count = sizeof(netherlandsAuxInputIsNotU16Regs) / sizeof(reg_type_st);
+		zone = sizeof(netherlandsAuxTableInputAddr) / sizeof(TableAddressStruct);
+	}
 	else
 	{
 		input_addr = auxTableInputAddr;
@@ -3473,7 +3682,7 @@ static void mv_InsertSqlstr(void)
 			case TpyeLcUnInt_L:
 				fRegVal.D16[0] = GET_INPUT(add + offset);
 				fRegVal.D16[1] = GET_INPUT(add - 1 + offset);
-				sprintf(sqlstrtemp, ",%d\0", fRegVal.D32);
+				sprintf(sqlstrtemp, ",%u\0", (unsigned int)fRegVal.D32);
 				break;
 			case TpyeLcFloat_H:
 
@@ -3534,7 +3743,8 @@ static int Insert_mv_Table(MYSQL *pmysql)
 		if (!is_uk_history_project(sys_cfg->projectType) &&
 			!is_finland_history_project(sys_cfg->projectType) &&
 			!is_sweden_history_project(sys_cfg->projectType) &&
-			!is_italy_history_project(sys_cfg->projectType) && faildnum++ > 10)
+			!is_italy_history_project(sys_cfg->projectType) &&
+			!is_netherlands_history_project(sys_cfg->projectType) && faildnum++ > 10)
 		{
 			faildnum = 0;
 			bzero_all(sqlstr);
@@ -3811,7 +4021,7 @@ static void fault_CreateSqlstr(void)
 	zone = sizeof(faultTableInputAddr) / sizeof(TableAddressStruct);
 	for (int z = 0; z < zone; z++)
 	{
-		if(((sys_cfg->singlePcsMaster) == 1) && ((z >= 1) && (z <= 4)))
+		if(((sys_cfg->singlePcsMaster) == 1) && ((z >= 2) && (z <= 5)))
 		{
 			offset = 2400;
 		}
@@ -3822,7 +4032,7 @@ static void fault_CreateSqlstr(void)
 		for (unsigned short add = faultTableInputAddr[z].start; add <= faultTableInputAddr[z].end; add++)
 		{
 			/* 单主机跳过PCS2和PCS4 */
-			if (((sys_cfg->singlePcsMaster) == 1) && ((z == 2) || (z == 4)))
+			if (((sys_cfg->singlePcsMaster) == 1) && ((z == 3) || (z == 5)))
 			{
 				continue;
 			}
@@ -3854,6 +4064,78 @@ static void fault_CreateSqlstr(void)
 		}
 	}
 }
+
+ 		
+
+uint16_t GetStatusWord(uint16_t add)
+{
+ 	uint16_t Input218,Input219,Input220,Input228;
+    uint16_t raw = 0;
+	sysPara *sys_cfg = SysConf_GetInfo();
+	if(218==add)
+	{
+		Input218 = GET_INPUT(add);
+		Input228 = GET_INPUT(228);
+		if ((sys_cfg->singlePcsMaster) == 1)
+		{
+			Input218 = (Input228|0xFFFC);
+		}
+		else
+		{
+			Input218 |= 0xFFF0;
+		}
+		return Input218;
+	}
+	else if (219==add)
+	{
+		Input219 = GET_INPUT(add);
+		if (sys_cfg->projectType == MEASURE_NETHERLANDS)
+        {
+            Input219 |= 0xE0FF;
+        }
+        else
+        {
+            Input219 |= 0xF8FF;
+        }
+		return Input219;
+	}
+	else if (220==add)
+	{
+		Input220 = GET_INPUT(add);
+		if ((sys_cfg->singlePcsMaster) == 1)
+		{
+			/* 双bus时，单主机模式仅记录 BMS1、2、5、6 */
+			if (sys_cfg->bmsNum==8)
+			{
+                raw = (Input220 & 0x0003u) | ((Input220 & 0x0030u) >> 2);
+                Input220 = raw|0xFFF0;
+			}
+			else if(sys_cfg->bmsNum==4)/* 单bus时，单主机模式仅记录 BMS1、3 */
+			{
+                raw = (Input220 & 0x0001u) | ((Input220 & 0x0004u) >> 1);
+                Input220 = raw|0xFFFC;
+			}
+		}
+        else
+        {
+            if (sys_cfg->bmsNum==8)
+			{
+				Input220 |= 0xFF00;
+			}
+			else if(sys_cfg->bmsNum==4)
+			{
+				Input220 |= 0xFFF0;
+			}
+            else if(sys_cfg->bmsNum==2)
+			{
+				Input220 |= 0xFFFC;
+			}
+        }
+		return Input220;
+	}
+	return 0xFFFF;
+}
+
 /**
  * @brief 数据库插入指令
  * @param[in] 无
@@ -3872,9 +4154,27 @@ static void fault_InsertSqlstr(void)
 	{
 		return;
 	}
-	for (int z = 0; z < zone-8; z++)
+	z = 0;
+	offset=0;
+	for (unsigned short add = faultTableInputAddr[z].start; add <= faultTableInputAddr[z].end; add++)
 	{
-		if(((sys_cfg->singlePcsMaster) == 1) && ((z >= 1) && (z <= 4)))
+			bzero_all(sqlstrtemp);
+			RegVal.D16 =  GET_INPUT(add + offset);
+			sprintf(sqlstrtemp, ",%d\0", RegVal.D16);
+			strcat(sqlstr, sqlstrtemp);
+	}
+	z = 1;
+	offset=0;
+	for (unsigned short add = faultTableInputAddr[z].start; add <= faultTableInputAddr[z].end; add++)
+	{
+			bzero_all(sqlstrtemp);
+			RegVal.D16 =  GetStatusWord(add + offset);
+			sprintf(sqlstrtemp, ",%d\0", RegVal.D16);
+			strcat(sqlstr, sqlstrtemp);
+	}
+	for (int z = 2; z < zone-8; z++)
+	{
+		if(((sys_cfg->singlePcsMaster) == 1) && ((z >= 2) && (z <= 5)))
 		{
 			offset = 2400;
 		}
@@ -3885,7 +4185,7 @@ static void fault_InsertSqlstr(void)
 		for (unsigned short add = faultTableInputAddr[z].start; add <= faultTableInputAddr[z].end; add++)
 		{
 			/* 单主机跳过PCS2和PCS4 */
-			if (((sys_cfg->singlePcsMaster) == 1) && ((z == 2) || (z == 4)))
+			if (((sys_cfg->singlePcsMaster) == 1) && ((z == 3) || (z == 5)))
 			{
 				continue;
 			}
@@ -3992,12 +4292,28 @@ static int fault_InsertSqlstrAll(void)
 			//break;
 		}
 	}
-	WriteBit(faultVal[0], z, flag);
+	//通信状态类
+	z=1;
+	for (unsigned short add = faultTableInputAddr[z].start; add <= faultTableInputAddr[z].end; add++)
+	{
+		RegVal.D16 = GetStatusWord(add);       
+        if (RegVal.D16 != Prev_Input_Val[add]) /* 判断是否发生变化 */
+        {
+            system_flag = 1;                    // 变化标志
+            Prev_Input_Val[add] = RegVal.D16; // 更新历史值
+        }
+		if (RegVal.D16 != 0xffff)
+		{
+			flag = 1;
+			//break;
+		}
+	}
+	WriteBit(faultVal[0], 0, flag);
 	bzero_all(sqlstrtemp);
 	sprintf(sqlstrtemp, ",%d\0", faultVal[0]);
 	strcat(sqlstr, sqlstrtemp);
 	//pcsmodel故障总
-	for (z = 1, i = 0; z < 5; z++)
+	for (z = 2, i = 0; z < 6; z++)
 	{
 		flag = 0;
 		if(sys_cfg->singlePcsMaster == 1)
@@ -4009,7 +4325,7 @@ static int fault_InsertSqlstrAll(void)
 			offset = 0;
 		}
 		/* 单主机跳过PCS2和PCS4 */
-		if (((sys_cfg->singlePcsMaster) == 1) && ((z == 2) || (z == 4)))
+		if (((sys_cfg->singlePcsMaster) == 1) && ((z == 3) || (z == 5)))
 		{
 			continue;
 		}
@@ -4035,7 +4351,7 @@ static int fault_InsertSqlstrAll(void)
 	sprintf(sqlstrtemp, ",%d\0", faultVal[1]);
 	strcat(sqlstr, sqlstrtemp);
    //pcsgroup故障总
-	for (z = 5, i = 0; z < 7; z++, i++)
+	for (z = 6, i = 0; z < 8; z++, i++)
 	{
 		flag = 0;
 		for (unsigned short add = faultTableInputAddr[z].start; add <= faultTableInputAddr[z].end; add++)
@@ -4060,7 +4376,7 @@ static int fault_InsertSqlstrAll(void)
 	strcat(sqlstr, sqlstrtemp);
 //MV辅助系统故障总
 	int bms_start = zone - 8;
-	for (z = 7; z < bms_start; z++)
+	for (z = 8; z < bms_start; z++)
 	{
 		for (int add = faultTableInputAddr[z].start; add <= faultTableInputAddr[z].end; add++)
 		{
@@ -4085,7 +4401,7 @@ static int fault_InsertSqlstrAll(void)
 	sprintf(sqlstrtemp, ",%d\0", faultVal[3]);
 	strcat(sqlstr, sqlstrtemp);
 //8个BMS故障总
-	// z = 13;
+	// z = 14;
 	for (i = 0, z = bms_start; i < 8; i++, z++)
 	{
 		flag = 0;

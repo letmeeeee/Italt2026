@@ -140,7 +140,7 @@ static const HistoryColumn finlandMvColumns[] = {
     {27616, "Reserved_27616"},
     {27617, "Reserved_27617"},
     {27618, "Reserved_27618"},
-    {27619, "Smoke Detector Activation Trip Signal"},
+    {27619, "Smoke Detector Activation Alarm Signal"},
     {27620, "Low Oil Level Alarm Signal"},
     {27621, "High-Voltage Room Outer Door Open Signal"},
     {27622, "Low-Voltage Room Outer Door Open Signal"},
