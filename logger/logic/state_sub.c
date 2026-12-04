@@ -904,6 +904,11 @@ static INT16U taida_summary_input(INT32S address)
     INT32U bmsPerRatedEnergy = sys_cfg->bmsPerRatedEnergy; /* 单台bms电量 */
     INT32U pcsPerRateCapacity = sys_cfg->pcsPerRateCapacity; /* 单台pcs容量 */
     int year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0;
+    int pcs0_standby = 0, pcs1_standby = 0, pcs2_standby = 0, pcs3_standby = 0;
+    pcs0_standby = GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[0].SystemStateWord1) & 0x2;
+    pcs1_standby = GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[0].SystemStateWord3) & 0x1;
+    pcs2_standby = GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[1].SystemStateWord1) & 0x2;
+    pcs3_standby = GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[1].SystemStateWord3) & 0x1;
 //当设备进行切入切出时。通信拓扑会发生变化，然后根据不同设备进行系统赋值
     if (!single_mode &&
         (g_enabled_mask_pcs == 0x0C || g_enabled_mask_bms == 0x0C)) {
@@ -1147,7 +1152,7 @@ static INT16U taida_summary_input(INT32S address)
                 }
             }
             SET_INPUT(NUMBER_OF_RUNNING_BMSs, running_bms_num  );
-             if (((GET_HOLD(PCS_TAIDA_CTRL_REG[0].BlackStartMode) == 1) && (GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[0].SystemOperationStatus) == 2))) {
+             if (((GET_HOLD(PCS_TAIDA_CTRL_REG[0].BlackStartMode) == 1) && (pcs0_standby && ((single_mode == 1) || pcs1_standby)))) {
                 SET_INPUT(Blackstart_mode, 1);
             } else {
                 SET_INPUT(Blackstart_mode, 0);
@@ -1316,7 +1321,8 @@ static INT16U taida_summary_input(INT32S address)
             }
             SET_INPUT(NUMBER_OF_RUNNING_BMSs, running_bms_num );
 
-           if (((GET_HOLD(PCS_TAIDA_CTRL_REG[0].BlackStartMode) == 1) && (GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[0].SystemOperationStatus) == 2))||((GET_HOLD(PCS_TAIDA_CTRL_REG[1].BlackStartMode) == 1) && (GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[1].SystemOperationStatus) == 2))) {
+           if (((GET_HOLD(PCS_TAIDA_CTRL_REG[0].BlackStartMode) == 1) && (pcs0_standby && ((single_mode == 1) || pcs1_standby))) ||
+               ((GET_HOLD(PCS_TAIDA_CTRL_REG[1].BlackStartMode) == 1) && (pcs2_standby && ((single_mode == 1) || pcs3_standby)))) {
                 SET_INPUT(Blackstart_mode, 1);
             } else {
                 SET_INPUT(Blackstart_mode, 0);
@@ -1561,6 +1567,11 @@ static void Event_Reset_Pass_Check(INT16U *eid, INT8U sys_num, INT8U sub_num, SU
     INT32U bmsPerRatedEnergy = sys_cfg->bmsPerRatedEnergy; /* 单台bms电量 */
     INT32U pcsPerRateCapacity = sys_cfg->pcsPerRateCapacity; /* 单台pcs容量 */
     INT16U year, month, day, hour, minute, second;
+    int pcs0_standby = 0, pcs1_standby = 0, pcs2_standby = 0, pcs3_standby = 0;
+    pcs0_standby = GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[0].SystemStateWord1) & 0x2;
+    pcs1_standby = GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[0].SystemStateWord3) & 0x1;
+    pcs2_standby = GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[1].SystemStateWord1) & 0x2;
+    pcs3_standby = GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[1].SystemStateWord3) & 0x1;
 //当设备进行切入切出时。通信拓扑会发生变化，然后根据不同设备进行系统赋值
     if (!single_mode &&
         (g_enabled_mask_pcs == 0x0C || g_enabled_mask_bms == 0xF0)) {
@@ -1827,7 +1838,7 @@ static void Event_Reset_Pass_Check(INT16U *eid, INT8U sys_num, INT8U sub_num, SU
                 }
             }
             SET_INPUT(NUMBER_OF_RUNNING_BMSs, running_bms_num  );
-             if (((GET_HOLD(PCS_TAIDA_CTRL_REG[0].BlackStartMode) == 1) && (GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[0].SystemOperationStatus) == 2))) {
+             if (((GET_HOLD(PCS_TAIDA_CTRL_REG[0].BlackStartMode) == 1) && (pcs0_standby && ((single_mode == 1) || pcs1_standby)))) {
                 SET_INPUT(Blackstart_mode, 1);
             } else {
                 SET_INPUT(Blackstart_mode, 0);
@@ -2001,7 +2012,7 @@ static void Event_Reset_Pass_Check(INT16U *eid, INT8U sys_num, INT8U sub_num, SU
                 }
             }
             SET_INPUT(NUMBER_OF_RUNNING_BMSs, running_bms_num );
-           if (((GET_HOLD(PCS_TAIDA_CTRL_REG[0].BlackStartMode) == 1) && (GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[0].SystemOperationStatus) == 2))||((GET_HOLD(PCS_TAIDA_CTRL_REG[1].BlackStartMode) == 1) && (GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[1].SystemOperationStatus) == 2))) {
+           if (((GET_HOLD(PCS_TAIDA_CTRL_REG[0].BlackStartMode) == 1) && (pcs0_standby && ((single_mode == 1) || pcs1_standby)))||((GET_HOLD(PCS_TAIDA_CTRL_REG[1].BlackStartMode) == 1) && (pcs2_standby && ((single_mode == 1) || pcs3_standby)))) {
                 SET_INPUT(Blackstart_mode, 1);
             } else {
                 SET_INPUT(Blackstart_mode, 0);
