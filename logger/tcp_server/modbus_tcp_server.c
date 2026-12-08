@@ -928,6 +928,28 @@ static void *Server_Handle_Data(void *arg)
                             Cem9000_Control_Value = 0x0000;
                         }
                     }
+                    // 意大利项目
+                    else if ((sys_cfg->measure_protocol[0] == MEASURE_ITALY_10MW) || (sys_cfg->measure_protocol[0] == MEASURE_ITALY_5_5MW))
+                    {
+                        if (Temp.D16 == 33201 && RegVal.D16 == 1)
+                        {
+                            Cem9000_Write_Flag = true;
+                            Cem9000_Addr = 2001;
+                            Cem9000_Control_Value = 0xFF00;
+                        }
+                        else if (Temp.D16 == 33202 && RegVal.D16 == 0xAA)
+                        {
+                            Cem9000_Write_Flag = true;
+                            Cem9000_Addr = 2002;
+                            Cem9000_Control_Value = 0xFF00;
+                        }
+                        else if (Temp.D16 == 33202 && RegVal.D16 == 0XEE)
+                        {
+                            Cem9000_Write_Flag = true;
+                            Cem9000_Addr = 2002;
+                            Cem9000_Control_Value = 0x0000;
+                        }
+                    }
                     else
                     {
                         if (Temp.D16 == 33201 && RegVal.D16 == 1)
