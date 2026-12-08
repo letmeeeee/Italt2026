@@ -37,6 +37,7 @@ typedef enum
     SYSBLACKRun = 30,     // have been running
     SYSBlackStopsetvalue = 31, //return SYSStop
     SYSBlackStopcheckvalue = 32, //return SYSStop
+    SYSBlackWaitEnable = 33, // Waiting for a fresh EMS black-start request
 }SYS_State_ENUM;
 
 

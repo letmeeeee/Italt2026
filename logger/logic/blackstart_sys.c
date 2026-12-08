@@ -1,3 +1,4 @@
+#include "taida_status_frames.h"
 #include "main.h"
 #include "log.h"
 #include "timed_check.h"
@@ -34,6 +35,8 @@ static const char *black_start_state_name(SYS_State_ENUM state)
 {
     switch (state)
     {
+    case SYSBlackWaitEnable: return "SYSBlackWaitEnable";
+    case SYSStopping: return "SYSStopping";
     case SYSInit: return "SYSInit";
     case SYSStopped: return "SYSStopped";
     case SYSStopPCS: return "SYSStopPCS";
@@ -75,7 +78,7 @@ static void black_start_log_status(SYS_State_ENUM state, INT8U sys_num)
              "prepare_failed=%u, retries=%u",
              (unsigned)(sys_num + 1), old->seen ? black_start_state_name(old->state) : "FIRST",
              old->seen ? (unsigned)old->state : 0U, black_start_state_name(state), (unsigned)state,
-             (unsigned)enabled, (unsigned)pcs_status, (unsigned)(pcs_status == 2),
+             (unsigned)enabled, (unsigned)pcs_status, (unsigned)((pcs_word >> 1) & 1u),
              (unsigned)((pcs_word >> 3) & 1u), (unsigned)pcs_word,
              (unsigned)((pcs_word >> 4) & 1u), (unsigned)fault_summary,
              (unsigned)island_check_failed[sys_num], (unsigned)island_clear_retry_count[sys_num]);
@@ -90,25 +93,12 @@ static void black_start_log_status(SYS_State_ENUM state, INT8U sys_num)
 
 void SYS_BlackStart_Request_Restart(INT8U sys_num)
 {
-    if (sys_num >= MAX_SYS_NUM || sys_num >= SysConf_GetInfo()->sysNum)
+    if (sys_num >= MAX_SYS_NUM)
         return;
     __atomic_store_n(&black_start_restart_req[sys_num], 1, __ATOMIC_RELEASE);
 }
 
-static INT8U black_start_apply_restart(volatile SYS_State_ENUM *state, INT8U sys_num)
-{
-    if (!__atomic_exchange_n(&black_start_restart_req[sys_num], 0, __ATOMIC_ACQ_REL))
-        return 0;
-    Clear_In_Sys(sys_num);
-    Clear_Out_Sys(sys_num);
-    island_check_failed[sys_num] = 0;
-    island_clear_retry_count[sys_num] = 0;
-    island_clear_last_ts[sys_num] = 0;
-    island_check_start_ts[sys_num] = 0;
-    state[sys_num] = SYSInit;
-    LOG_INFO("[BlackStart][G%u] EMS enable request consumed, reset preparation", (unsigned)(sys_num + 1));
-    return 1;
-}
+
 
 //#define MAX_PCS 4
 
@@ -207,41 +197,81 @@ static uint64_t volatile event_in_time [MAX_SYS_NUM] = {0};
 static uint64_t volatile event_out_time[MAX_SYS_NUM] = {0};
     /* 每个系统独立计数：最多允许 5 次触发清理 */
     static INT8U slave_clean_times[MAX_SYS_NUM] = {0};  // SYS_NUM_MAX 改成项目里的系统数上限
+/* 消费新写入的 EMS 使能命令；保持寄存器持续为 1 不会产生该事件。 */
+static bool consume_black_start_request(INT8U sys_num)
+{
+    if (!__atomic_exchange_n(&black_start_restart_req[sys_num], 0, __ATOMIC_ACQ_REL))
+        return false;
+    Clear_In_Sys(sys_num);
+    Clear_Out_Sys(sys_num);
+    island_check_failed[sys_num] = 0;
+    island_clear_retry_count[sys_num] = 0;
+    island_clear_last_ts[sys_num] = 0;
+    island_check_start_ts[sys_num] = 0;
+    event_id[sys_num] = 0;
+    event_in[sys_num] = 0;
+    event_out[sys_num] = 0;
+    event_in_time[sys_num] = 0;
+    event_out_time[sys_num] = 0;
+    last_time[sys_num] = Timer_GetTick();
+    return true;
+}
+
+static void Check_New_EMS_Enable(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state)
+{
+    (void)real_state;
+    if (consume_black_start_request(sys_num))
+        eid[sys_num] = SYS_EVENT_CMD_BLACK_START;
+}
+
 /* ===================== 事件检测函数原型 ===================== */
 static void Event_Init_Check          (INT16U *event_id, INT8U sys_num, SYS_State_ENUM real_state);
 static void Event_Fault_Check         (INT16U *event_id, INT8U sys_num, SYS_State_ENUM real_state);
+static void Event_Fault_Stop_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state);
+static void Event_CMD_Start_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state);
+static void Event_CMD_Stop_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state);
 static void Event_Stop_Check          (INT16U *event_id, INT8U sys_num, SYS_State_ENUM real_state);
 static void Event_CMD_Stop_Check_PCS(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state);
 static void Island_CMD_Failed_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state);
-static void Island_CMD_Send(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state);
+static void Check_Standby_Lost(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state);
+static void Check_Enter_Preparation(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state);
 void Island_CMD_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state);
 static void Event_SYS_BLACKRUN_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state);
 static void Event_CMD_Stop_Check_Trina_PCS(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state);
 static void Event_Stop_Trina_PCS_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state);
 static void Event_Wait_Trina_Stopped_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state);
 static void Event_SYS_Trina_Black_Mode_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state);
+static void Taida_Fault_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state);
+static void Check_Preparation_Disabled(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state);
 /* ===================== 状态转移表 ===================== */
-static void Black_Init_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state);
-static void Black_Fault_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state);
-static void Black_Idle_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state);
-
-/* ===================== 状态转移表 ===================== */
-/* 该状态机只负责透传EMS黑启动指令，不会主动下发停机和启机指令 */
-/* 在收到黑启动模式指令后下发故障清除指令，确保系统处于就绪状态 */
+/* 同一状态按表内顺序检查：取消使能优先于准备和开机，运行故障优先于关机。 */
 static const StateSYSform state_list[] = {
-    /* 当前状态               触发事件                  目标状态                检测函数                  描述 */
-    {SYSInit,                SYS_EVENT_INIT,          SYSStopped,             Black_Init_Check,         "黑启动：初始化->停止"},
-    {SYSStopPCS,             SYS_EVENT_WAIT_STOPED,   SYSStopped,             Event_Stop_Check,         "黑启动：停机中->停止"},
-    {SYSStopped,             SYS_EVENT_ISLAND_CMD,    SYSBlackStopsetvalue,   Island_CMD_Send,          "黑启动：停止->准备"},
-    {SYSBlackStopsetvalue,   SYS_EVENT_FAULT,         SYSFault,               Island_CMD_Failed_Check,  "黑启动：准备失败"},
-    {SYSBlackStopsetvalue,   SYS_EVENT_ISLAND_CMD,    SYSBlackStopcheckvalue, Island_CMD_Check,         "黑启动：准备完成"},
-    {SYSBlackStopcheckvalue, SYS_EVENT_FAULT,         SYSFault,               Black_Fault_Check,        "黑启动：等待启机时故障"},
-    {SYSBLACKSTART,          SYS_EVENT_FAULT,         SYSFault,               Black_Fault_Check,        "黑启动：启动时故障"},
-    {SYSBLACKSTART,          SYS_EVENT_CMD_BLACK_RUN, SYSBLACKRun,            Event_SYS_BLACKRUN_Check, "黑启动：运行"},
-    {SYSBLACKRun,            SYS_EVENT_FAULT,         SYSFault,               Black_Fault_Check,        "黑启动：运行时故障"},
-    {SYSBLACKRun,            SYS_EVENT_STOP,          SYSStopped,             Event_CMD_Stop_Check_PCS, "黑启动：设备停止"},
-    {SYSFault,               SYS_EVENT_NULL,          SYSFault,               Black_Idle_Check,         NULL},
+    /* 当前状态、事件、目标状态、回调、转移原因 */
+    /* 初始化及停机收尾 */
+    {SYSInit,                SYS_EVENT_INIT,           SYSStopped,             Event_Init_Check,             "黑启动事件：初始化->停机"},
+    {SYSStopPCS,             SYS_EVENT_WAIT_STOPED,    SYSStopped,             Event_Stop_Check,             "下发停机：PCS停机->PCS已停机"},
+    {SYSStopping,            SYS_EVENT_WAIT_STOPED,    SYSBlackWaitEnable,     Event_Stop_Check,             "故障停机已确认，等待新的EMS使能"},
+    {SYSFault,               SYS_EVENT_FAULT_STOP,     SYSStopping,             Event_Fault_Stop_Check,       "停机命令：故障停机->停机中"},
+    /* SYSStopped 仅用于本轮已获授权的初始化或正常停机收尾。 */
+    {SYSStopped,             SYS_EVENT_ISLAND_CMD,     SYSBlackStopsetvalue,   Check_Enter_Preparation,      "黑启动：本组使能，进入准备"},
+    /* 准备：检查主从待机反馈及重试结果 */
+    {SYSBlackStopsetvalue,   SYS_EVENT_STOP,           SYSBlackWaitEnable,     Check_Preparation_Disabled,   "黑启动：准备时取消使能"},
+    {SYSBlackStopsetvalue,   SYS_EVENT_ISLAND_CMD,     SYSBlackStopcheckvalue, Island_CMD_Check,             "黑启动：PCS就绪，等待开机"},
+    {SYSBlackStopsetvalue,   SYS_EVENT_FAULT,          SYSFault,               Island_CMD_Failed_Check,      "黑启动准备超时->故障停机"},
+    /* 等待开机：先检查使能和待机，再处理 START */
+    {SYSBlackStopcheckvalue, SYS_EVENT_STOP,           SYSBlackWaitEnable,     Check_Preparation_Disabled,   "黑启动：等待开机时取消使能"},
+    {SYSBlackStopcheckvalue, SYS_EVENT_STOP,           SYSBlackWaitEnable,     Check_Standby_Lost,           "黑启动：PCS退出待机，等待EMS重新使能"},
+    {SYSBlackStopcheckvalue, SYS_EVENT_CMD_START,      SYSBLACKSTART,          Event_CMD_Start_Check,        "黑启动命令：等待开机->启动中"},
+    /* 确认开机：检查故障，再检查主机运行反馈 */
+    {SYSBLACKSTART,          SYS_EVENT_FAULT,          SYSFault,               Taida_Fault_Check,            "故障事件：黑启动中->故障停机"},
+    {SYSBLACKSTART,          SYS_EVENT_CMD_BLACK_RUN,  SYSBLACKRun,            Event_SYS_BLACKRUN_Check,     "黑启动运行：启动中->黑启动运行"},
+    /* 运行：检查故障、EMS 关机命令及设备停止反馈 */
+    {SYSBLACKRun,            SYS_EVENT_FAULT,          SYSFault,               Taida_Fault_Check,            "黑启动：运行故障"},
+    {SYSBLACKRun,            SYS_EVENT_ZERO_POWER,     SYSStopPCS,             Event_CMD_Stop_Check,         "停机命令：运行->停机中"},
+    {SYSBLACKRun,            SYS_EVENT_STOP,           SYSBlackWaitEnable,     Event_CMD_Stop_Check_PCS,     "停机命令：运行->停机"},
+    {SYSBlackWaitEnable,     SYS_EVENT_CMD_BLACK_START, SYSInit,               Check_New_EMS_Enable,         "收到新的EMS黑启动使能，进入初始化"},
 };
+
 const static StateSYSform trina_state_list[] = {
     /* 当前状态 ************事件 ******************目标状态 ********* 检测函数 **********************************描述 */
     {SYSInit,           SYS_EVENT_INIT,                  SYSStopped,         Event_Init_Check,                   "黑启动事件：初始化->停机"},
@@ -274,66 +304,13 @@ static  INT8U Debug_State_Sys(INT8U sys_num, INT8U sta)
     INT8U debug_sta = 0;
     return (debug_sta == sta) ? 1 : 0;
 }
-static void Black_Init_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state)
-{
-    (void)real_state;
-    if (last_time[sys_num] == 0)
-        last_time[sys_num] = Timer_GetTick();
-    if (!Soft_Timer(last_time[sys_num], 5000U))
-        eid[sys_num] = SYS_EVENT_INIT;
-}
 
-static void Black_Fault_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state)
-{
-    /* 故障只更新状态，启停命令由 EMS 决定。 */
-    Event_Fault_Check(eid, sys_num, real_state);
-    if ((GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[sys_num].SystemStateWord1) & (1u << 4)) != 0)
-        eid[sys_num] = SYS_EVENT_FAULT;
-}
 
-static void Black_Idle_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state)
-{
-    (void)eid;
-    (void)sys_num;
-    (void)real_state;
-}
 
-/* 各阶段统一透传 EMS 启停；入队失败保留命令，下一轮继续尝试。 */
-static INT8U black_start_forward_command(volatile SYS_State_ENUM *state, INT8U sys_num, INT16U cmd)
-{
-    static INT16U queue_failed_cmd[MAX_SYS_NUM];
-    if (cmd != SYS_EVENT_CMD_START && cmd != SYS_EVENT_CMD_STOP)
-        return 0;
 
-    PcsWriteReq req;
-    req.addr = PCS_TAIDA_CTRL_REG[sys_num].SystemOnOffCmd;
-    req.value = (cmd == SYS_EVENT_CMD_START) ? 1 : 0;
-    req.len = 1;
-    req.is_multi = false;
-    if (!Pcs_Write_Enqueue_Dedup_By_Addr((sys_num != 0) ? 2 : 0, &req))
-    {
-        if (queue_failed_cmd[sys_num] != cmd)
-            LOG_INFO("[BlackStart][G%u] EMS %s addr=%u value=%u queue FAILED; keep command for retry",
-                     (unsigned)(sys_num + 1), req.value ? "START" : "STOP",
-                     (unsigned)req.addr, (unsigned)req.value);
-        queue_failed_cmd[sys_num] = cmd;
-        /* 初始化/复位可能清除了输入，恢复未入队的指令。 */
-        if (Get_In_Sys(sys_num) == 0)
-            Set_In_Sys(sys_num, cmd);
-        return 1;
-    }
 
-    queue_failed_cmd[sys_num] = 0;
-    if (Get_In_Sys(sys_num) == cmd)
-        Clear_In_Sys(sys_num);
-    event_id[sys_num] = 0;
-    last_time[sys_num] = Timer_GetTick();
-    state[sys_num] = (cmd == SYS_EVENT_CMD_START) ? SYSBLACKSTART : SYSStopPCS;
-    LOG_INFO("[BlackStart][G%u] EMS %s addr=%u value=%u queued, state=%s (await PCS feedback)",
-             (unsigned)(sys_num + 1), req.value ? "START" : "STOP", (unsigned)req.addr,
-             (unsigned)req.value, black_start_state_name(state[sys_num]));
-    return 1;
-}
+
+
 
 /**
  * @brief 初始化事件检查函数
@@ -380,69 +357,82 @@ static void Event_Init_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_sta
 
 
 
-/* 按现有台达组通道映射发送清故障，入队失败也由准备阶段有限重试处理。 */
-static void Island_Clear_Fault(INT8U sys_num)
+
+
+
+typedef struct {
+    bool master;
+    bool slave;
+    bool single_mode;
+} BlackStartStandby;
+
+static BlackStartStandby read_standby(INT8U sys_num)
 {
-    PcsWriteReq pcsreq;
+    return (BlackStartStandby) {
+        .master = (GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[sys_num].SystemStateWord1) & 0x2u) != 0,
+        .slave = (GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[sys_num].SystemStateWord3) & 0x1u) != 0,
+        .single_mode = SysConf_GetInfo()->singlePcsMaster == 1
+    };
+}
+
+static bool standby_ready(BlackStartStandby feedback)
+{
+    return feedback.master && (feedback.single_mode || feedback.slave);
+}
+
+/* 单主机只检查主机待机位；双机要求主从同时待机。先检查反馈，再决定是否重试。 */
+void Island_CMD_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state)
+{
+    (void)real_state;
+    int pcs_num = (sys_num != 0) ? 2 : 0;
+    const BlackStartStandby feedback = read_standby(sys_num);
+    eid[sys_num] = 0;
+    if (island_check_failed[sys_num]) return;
+
+    if (standby_ready(feedback))
+    {
+        island_clear_retry_count[sys_num] = 0;
+        last_time[sys_num] = Timer_GetTick();
+        eid[sys_num] = SYS_EVENT_ISLAND_CMD;
+        LOG_INFO("[BlackStart][G%u] PCS ready; waiting for EMS START", (unsigned)sys_num + 1);
+        return;
+    }
+
+    const bool timed_out = !Soft_Timer(island_check_start_ts[sys_num], ISLAND_CHECK_TIMEOUT_MS);
+    const bool attempts_used = island_clear_retry_count[sys_num] >= ISLAND_CLEAR_MAX_RETRIES;
+    const bool waiting_feedback = Soft_Timer(island_clear_last_ts[sys_num], ISLAND_CLEAR_RETRY_MS);
+    if (timed_out || (attempts_used && !waiting_feedback))
+    {
+        island_check_failed[sys_num] = 1;
+        Clear_In_Sys(sys_num);
+        LOG_WARN("[BlackStart][G%u] preparation failed: %s, single_mode=%u master_standby=%u slave_standby=%u attempts=%u",
+                 (unsigned)sys_num + 1, timed_out ? "timeout" : "attempts exhausted",
+                 (unsigned)feedback.single_mode, (unsigned)feedback.master, (unsigned)feedback.slave,
+                 (unsigned)island_clear_retry_count[sys_num]);
+        return;
+    }
+
+    if (attempts_used || (island_clear_retry_count[sys_num] > 0 && waiting_feedback))
+        return;
+
+    PcsWriteReq pcsreq = {0};
     pcsreq.addr = PCS_TAIDA_CTRL_REG[sys_num].GroupFaultClear;
     pcsreq.value = 1;
     pcsreq.len = 1;
     pcsreq.is_multi = false;
-    const bool queued = Pcs_Write_Enqueue_Dedup_By_Addr((sys_num != 0) ? 2 : 0, &pcsreq);
-    if (!queued)
-        LOG_WARN("[BlackStart][G%u] CLEAR_FAULT addr=%u queue FAILED",
-                 (unsigned)(sys_num + 1), (unsigned)pcsreq.addr);
-}
-
-/**
- * @brief 检查系统故障状态并更新事件ID
- * 
- * 该函数检查指定系统的故障状态，包括子系统故障和系统故障总信号。
- * 如果检测到故障，将更新对应的事件ID并记录故障发生时间。
- * 
- * @param[out] eid 事件ID数组指针，用于存储检测到的事件ID
- * @param[in] sys_num 系统编号，指定要检查的系统
- * @param[in] real_state 系统实际状态（当前未使用）
- * 
- * @note 函数会检查以下故障条件：
- *       - 任意子系统处于故障状态
- *       - 系统故障总信号有效
- *       - 调试模式下模拟故障状态
- * 
- * @note 函数内部维护静态变量s_inited和s_prev_comm_fault用于初始化和通信故障记录
- */
-void Island_CMD_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state)
-{
-    (void)real_state;
-    eid[sys_num] = 0;
-    if (island_check_failed[sys_num]) return;
-
-    if (GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[sys_num].SystemOperationStatus) == 2)
-    {
-        last_time[sys_num] = Timer_GetTick();
-        eid[sys_num] = SYS_EVENT_ISLAND_CMD;
-        return;
-    }
-
-    if (!Soft_Timer(island_check_start_ts[sys_num], ISLAND_CHECK_TIMEOUT_MS) ||
-        (island_clear_retry_count[sys_num] >= ISLAND_CLEAR_MAX_RETRIES &&
-         !Soft_Timer(island_clear_last_ts[sys_num], ISLAND_CLEAR_RETRY_MS)))
-    {
-        island_check_failed[sys_num] = 1;
-        Clear_In_Sys(sys_num);
-        LOG_INFO("[BlackStart][G%u] preparation FAILED after %u retries, pcs_status=%u", (unsigned)(sys_num + 1),
-                 (unsigned)island_clear_retry_count[sys_num],
-                 (unsigned)GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[sys_num].SystemOperationStatus));
-        return;
-    }
-
-    if ((island_clear_retry_count[sys_num] < ISLAND_CLEAR_MAX_RETRIES) &&
-        (Soft_Timer(island_clear_last_ts[sys_num], ISLAND_CLEAR_RETRY_MS) == 0))
-    {
-        Island_Clear_Fault(sys_num);
-        ++island_clear_retry_count[sys_num];
-        island_clear_last_ts[sys_num] = Timer_GetTick();
-    }
+    /* Count attempts even if enqueue fails, so failures cannot loop forever. */
+    island_clear_retry_count[sys_num]++;
+    island_clear_last_ts[sys_num] = Timer_GetTick();
+    static unsigned clear_command_id[MAX_SYS_NUM];
+    const unsigned command = ++clear_command_id[sys_num];
+    const unsigned attempt = island_clear_retry_count[sys_num];
+    taida_status_log_snapshot(sys_num, command, attempt, "before_enqueue");
+    bool queued = Pcs_Write_Enqueue_Dedup_By_Addr(pcs_num, &pcsreq);
+    taida_status_log_snapshot(sys_num, command, attempt, queued ? "after_enqueue_ok" : "after_enqueue_failed");
+    LOG_INFO("[BlackStart][G%u] CLEAR_FAULT addr=%u single_mode=%u master_standby=%u slave_standby=%u attempt=%u/%u queued=%d",
+             (unsigned)sys_num + 1, (unsigned)pcsreq.addr, (unsigned)feedback.single_mode,
+             (unsigned)feedback.master, (unsigned)feedback.slave,
+             (unsigned)island_clear_retry_count[sys_num], ISLAND_CLEAR_MAX_RETRIES, queued);
 }
 
 static void Island_CMD_Failed_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state)
@@ -451,22 +441,44 @@ static void Island_CMD_Failed_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM r
     eid[sys_num] = island_check_failed[sys_num] ? SYS_EVENT_FAULT : 0;
 }
 
-static void Island_CMD_Send(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state)
+static bool black_start_write(INT8U sys_num, INT16U addr, INT16U value)
+{
+    PcsWriteReq req = { .addr = addr, .value = value, .len = 1, .is_multi = false };
+    static INT8U failed_command[MAX_SYS_NUM]; /* 0: 无失败，1: STOP，2: START */
+    const bool queued = Pcs_Write_Enqueue_Dedup_By_Addr(sys_num == 0 ? 0 : 2, &req);
+    if (queued || failed_command[sys_num] != value + 1u)
+        LOG_INFO("[BlackStart][G%u] EMS %s addr=%u queued=%u", (unsigned)sys_num + 1,
+                 value ? "START" : "STOP", (unsigned)addr, (unsigned)queued);
+    failed_command[sys_num] = queued ? 0 : value + 1u;
+    return queued;
+}
+
+static void Check_Standby_Lost(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state)
+{
+    (void)real_state;
+    const BlackStartStandby feedback = read_standby(sys_num);
+    if (standby_ready(feedback)) return;
+
+    if (Get_In_Sys(sys_num) == SYS_EVENT_CMD_START)
+        Clear_In_Sys(sys_num);
+    eid[sys_num] = SYS_EVENT_STOP;
+    LOG_INFO("[BlackStart][G%u] standby lost: master=%u slave=%u single_mode=%u; waiting for new EMS black start request",
+             (unsigned)sys_num + 1, (unsigned)feedback.master, (unsigned)feedback.slave,
+             (unsigned)feedback.single_mode);
+}
+
+static void Check_Enter_Preparation(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state)
 {
     (void)real_state;
     eid[sys_num] = 0;
-    if (island_check_failed[sys_num]) return;
-
-    /* 新的使能请求进入准备；就绪仅依据 PCS 待机反馈。 */
-    Island_Clear_Fault(sys_num);
+    if (GET_HOLD(PCS_TAIDA_CTRL_REG[sys_num].BlackStartMode) != 1)
+        return;
     island_clear_retry_count[sys_num] = 0;
-    island_clear_last_ts[sys_num] = Timer_GetTick();
-    island_check_start_ts[sys_num] = island_clear_last_ts[sys_num];
-    last_time[sys_num] = island_clear_last_ts[sys_num];
+    island_check_start_ts[sys_num] = Timer_GetTick();
+    island_clear_last_ts[sys_num] = island_check_start_ts[sys_num];
+    last_time[sys_num] = Timer_GetTick();
     eid[sys_num] = SYS_EVENT_ISLAND_CMD;
 }
-
-
 
 static void Event_SYS_Trina_Black_Mode_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state)
 {
@@ -539,13 +551,59 @@ static void Event_Stop_Trina_PCS_Check(INT16U *eid, INT8U sys_num, SYS_State_ENU
     }
 
 
+static void Check_Preparation_Disabled(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state)
+{
+    (void)real_state;
+    if (GET_HOLD(PCS_TAIDA_CTRL_REG[sys_num].BlackStartMode) != 1)
+        eid[sys_num] = SYS_EVENT_STOP;
+}
+
+static void Taida_Fault_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state)
+{
+    Event_Fault_Check(eid, sys_num, real_state);
+    const INT16U master = GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[sys_num].SystemStateWord1);
+    const INT16U slave = GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[sys_num].SystemStateWord3);
+    if ((master & (1u << 4)) || (!SysConf_GetInfo()->singlePcsMaster && (slave & (1u << 1))))
+        eid[sys_num] = SYS_EVENT_FAULT;
+}
+
+static void Event_Fault_Stop_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state)
+{
+    (void)real_state;
+
+    last_time[sys_num] = Timer_GetTick();
+    *(eid + sys_num)   = SYS_EVENT_FAULT_STOP;
+    Set_Out_Sys(sys_num, SYS_EVENT_ZERO_POWER); /* 下发 0 功率 */
+    Clear_In_Sys(sys_num);
+}
+
+static void Event_CMD_Start_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state)
+{
+    (void)real_state;
+    if (Get_In_Sys(sys_num) != SYS_EVENT_CMD_START) return;
+    last_time[sys_num] = Timer_GetTick();
+    if (!black_start_write(sys_num, PCS_TAIDA_CTRL_REG[sys_num].SystemOnOffCmd, 1)) return;
+    if (Get_In_Sys(sys_num) == SYS_EVENT_CMD_START) Clear_In_Sys(sys_num);
+    eid[sys_num] = SYS_EVENT_CMD_START;
+}
+
+static void Event_CMD_Stop_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state)
+{
+    (void)real_state;
+    if (Get_In_Sys(sys_num) != SYS_EVENT_CMD_STOP && !Debug_State_Sys(sys_num, SYS_EVENT_CMD_STOP)) return;
+    if (!black_start_write(sys_num, PCS_TAIDA_CTRL_REG[sys_num].SystemOnOffCmd, 0)) return;
+    last_time[sys_num] = Timer_GetTick();
+    eid[sys_num] = SYS_EVENT_ZERO_POWER;
+    Clear_In_Sys(sys_num);
+}
+
 static void Event_CMD_Stop_Check_PCS_Status(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state)
 {
     (void)real_state;
-    INT16U PCS_sys_state = (INT16U)GET_INPUT(17000 + 300 * sys_num + 60);
+    INT16U PCS_sys_state = (INT16U)GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[sys_num].SystemStateWord1);
     INT8U  master_fault  = (INT8U)(((PCS_sys_state >> 4) & 0x1u) == 1u);
     INT8U  master_no_run  = (INT8U)(((PCS_sys_state >> 3) & 0x1u) == 1u);
-    INT16U slave_PCS_sys_state = (INT16U)GET_INPUT(17000 + 300 * sys_num + 62);
+    INT16U slave_PCS_sys_state = (INT16U)GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[sys_num].SystemStateWord3);
     INT8U  slave_fault = (INT8U)(((slave_PCS_sys_state >> 1) & 0x1u) == 1u);
     INT8U  slave_no_run = (INT8U)(((slave_PCS_sys_state >> 0) & 0x1u) == 1u);
     if ((master_fault==1) && ((slave_fault==1)||(slave_no_run==1)||(slave_PCS_sys_state==0))
@@ -562,19 +620,19 @@ static void Event_CMD_Stop_Check_PCS_Status(INT16U *eid, INT8U sys_num, SYS_Stat
 static void Event_CMD_Stop_Check_PCS(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state)
 {
     (void)real_state;
-    INT16U PCS_sys_state = (INT16U)GET_INPUT(17000 + 300 * sys_num + 60);
-    INT8U  master_fault  = (INT8U)(((PCS_sys_state >> 4) & 0x1u) == 1u);
-    INT8U  master_no_run  = (INT8U)(((PCS_sys_state >> 3) & 0x1u) == 1u);
-    INT16U slave_PCS_sys_state = (INT16U)GET_INPUT(17000 + 300 * sys_num + 62);
-    INT8U  slave_fault = (INT8U)(((slave_PCS_sys_state >> 1) & 0x1u) == 1u);
-    INT8U  slave_no_run = (INT8U)(((slave_PCS_sys_state >> 0) & 0x1u) == 1u);
-    INT8U  single_mode  = (INT8U)(SysConf_GetInfo()->singlePcsMaster ? 1 : 0); /* 单PCS主机模式：忽略从机条件 */
-    if (((master_fault==1)||(master_no_run!=1)) && ((slave_fault==1)||(slave_no_run==1)||(slave_PCS_sys_state==0)||(single_mode==1))
-) 
-    {
+    const INT16U master = GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[sys_num].SystemStateWord1);
+    const INT16U slave = GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[sys_num].SystemStateWord3);
+    const bool single_mode = SysConf_GetInfo()->singlePcsMaster != 0;
+    const bool master_running = (master & (1u << 3)) != 0;
+    const bool master_fault = (master & (1u << 4)) != 0;
+    const bool slave_standby = (slave & 1u) != 0;
+    const bool slave_fault = (slave & (1u << 1)) != 0;
 
+    if ((master_fault || !master_running) &&
+        (single_mode || slave_standby || slave_fault || slave == 0))
+    {
         last_time[sys_num] = Timer_GetTick();
-        *(eid + sys_num)   = SYS_EVENT_STOP;
+        eid[sys_num] = SYS_EVENT_STOP;
         Clear_In_Sys(sys_num);
         Clear_Out_Sys(sys_num);
     }
@@ -636,8 +694,8 @@ static void Event_Stop_PCS_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real
     (void)real_state;
 
     sysPara *sys_cfg = SysConf_GetInfo();
-    INT8U PCS_sys_state = GET_INPUT(17000 + 300 * sys_num + 60); /* 主机PCS当前状态 */
-    INT8U PCS_slave_state = GET_INPUT(17000 + 300 * sys_num + 62); /* 从机PCS当前状态 */
+    INT8U PCS_sys_state = GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[sys_num].SystemStateWord1); /* 主机PCS当前状态 */
+    INT8U PCS_slave_state = GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[sys_num].SystemStateWord3); /* 从机PCS当前状态 */
 
    //LOG_INFO("warningflag[%d]:%d",sys_num,warningflag[sys_num]);
    if ((((((PCS_sys_state >> 1 )&1u)== 1)&&(((PCS_sys_state >> 2 )&1u)!= 1)&&(((PCS_sys_state >> 3 )&1u)!= 1))|| (((PCS_sys_state >> 1 )&1u)== 0)|| (((PCS_sys_state >> 4 )&1u)== 1))&&((((PCS_slave_state >>0 )&1u)== 1)||(((PCS_slave_state >>1 )&1u)== 1)||(PCS_slave_state==0)) ) 
@@ -655,34 +713,21 @@ static void Event_Stop_PCS_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real
     }
 }
 
-/**
- * @brief 检查系统停止事件
- * @details 根据PCS系统状态和警告标志，判断是否需要触发系统停止事件
- * 
- * @param [out] eid 指向事件ID数组的指针，用于存储触发的事件ID
- * @param [in] sys_num 系统编号，用于标识当前检查的是哪个系统
- * @param [in] real_state 系统实际状态（本函数中未使用）
- * 
- * @note 函数会检查以下条件来决定是否触发停止事件：
- *       1. PCS系统状态满足特定条件（运行状态且非充电状态且非放电状态，或为故障状态）
- *       2. 当前系统存在警告标志
- * @warning 函数会修改全局变量last_time和warningflag
- */
+/* 停机确认：主机待机且 bit2、bit3 均清零，或主机故障位置位。 */
 static void Event_Stop_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state)
 {
     (void)real_state;
-    INT8U all_safe = 1;
-    INT8U sub_begin = (INT8U)(sys_num * BMS_PER_SYS);       
-    INT8U sub_end   = (INT8U)(sub_begin + BMS_PER_SYS);
-    INT8U PCS_sys_state = GET_INPUT(17000 + 300 * sys_num + 60);
-  
-    if ((((((PCS_sys_state >> 1 )&1u)== 1)&&(((PCS_sys_state >> 2 )&1u)!= 1)&&(((PCS_sys_state >> 3 )&1u)!= 1))|| (((PCS_sys_state >> 4 )&1u)== 1)))
+    const INT8U master = GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[sys_num].SystemStateWord1);
+    const bool standby = ((master & (1u << 1)) != 0);
+    const bool inactive = ((master & ((1u << 2) | (1u << 3))) == 0);
+    const bool fault = ((master & (1u << 4)) != 0);
+
+    if ((standby && inactive) || fault)
     {
- 
         last_time[sys_num] = Timer_GetTick();
-        *(eid + sys_num)   = SYS_EVENT_WAIT_STOPED;
+        eid[sys_num] = SYS_EVENT_WAIT_STOPED;
     }
- }
+}
 
 static void Event_Wait_Trina_Stopped_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state)
 {
@@ -745,22 +790,13 @@ static void Event_Wait_Trina_Stopped_Check(INT16U *eid, INT8U sys_num, SYS_State
 static void Event_SYS_BLACKRUN_Check(INT16U *eid, INT8U sys_num, SYS_State_ENUM real_state)
 {
     (void)real_state;
- INT8U  is_Fault = IsFault;
-    sysPara *sys_cfg = SysConf_GetInfo();
-    INT8U is_no_run = 0;
-     INT16U PCS_sys_state       = GET_INPUT(17000 + 300 * sys_num + 60);
-
-    if ((((PCS_sys_state >> 3) & 0x1u) == 1u))
+    (void)SysConf_GetInfo();
+    const INT16U master = GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[sys_num].SystemStateWord1);
+    const bool running = (master & (1u << 3)) != 0;
+    if (running)
     {
-        is_Fault = IsNoFault;
-    }
- 
-
-  if(is_Fault == IsNoFault)
-    { 
-    last_time[sys_num] = Timer_GetTick();
-   *(eid + sys_num)   = SYS_EVENT_CMD_BLACK_RUN;
-        
+        last_time[sys_num] = Timer_GetTick();
+        eid[sys_num] = SYS_EVENT_CMD_BLACK_RUN;
     }
 }
 
@@ -1103,6 +1139,7 @@ static INT16U calc_sys_status_out(INT8U sys_num, INT16U now_state)
     case SYSStopping:
         return SYSStopping;
 
+    case SYSBlackWaitEnable: /* 内部区分等待新指令，对外仍表示已停机。 */
     case SYSStopped:
         return SYSStopped;
 
@@ -1201,9 +1238,9 @@ static INT8U sys_comm_ok(INT8U sys_num)
  * @return INT8U 返回1表示报警源已清除，返回0表示报警源未清除
  * 
  * @note 检查的故障寄存器包括：
- *       - 17066 + sys_num * 300
- *       - 17068 + sys_num * 300
- *       - 17069 + sys_num * 300
+ *       - PCS_TAIDA_GROUP_INPUT_REG[sys_num].SystemFaultWord1
+ *       - PCS_TAIDA_GROUP_INPUT_REG[sys_num].SystemFaultWord3
+ *       - PCS_TAIDA_GROUP_INPUT_REG[sys_num].SystemFaultWord4
  */
 volatile static INT8U warningflag[2]={0};
 static INT8U sys_alarm_sources_cleared(INT8U sys_num)
@@ -1214,9 +1251,9 @@ static INT8U sys_alarm_sources_cleared(INT8U sys_num)
     if (warningflag[sys_num] == IsWarn) return 0;
 
     /* 系统故障字清零（Event_Warning_Check/Recovery 的寄存器  */
-    if (GET_INPUT(17066 + sys_num * 300) != 0) return 0;
-    if (GET_INPUT(17068 + sys_num * 300) != 0) return 0;
-    if (GET_INPUT(17069 + sys_num * 300) != 0) return 0;
+    if (GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[sys_num].SystemFaultWord1) != 0) return 0;
+    if (GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[sys_num].SystemFaultWord3) != 0) return 0;
+    if (GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[sys_num].SystemFaultWord4) != 0) return 0;
     return 1;
 }
 
@@ -1292,56 +1329,56 @@ static void update_global_SYSTEM_STATUS(void)
     /* 第一次启动系统的时候，只要不是故障，谁快就按照谁的状态定义总状态，当两组都启动之后，那么seen就会变成3，走下面的逻辑 */
     if (seen == (1u << 0)) 
     { 
-        SET_INPUT(106, g_sys_status_cache[0]); 
+        SET_INPUT(SYSTEM_STATUS, g_sys_status_cache[0]);
         if(g_sys_status_cache[0]==13||g_sys_status_cache[0]==14||g_sys_status_cache[0]==23||g_sys_status_cache[0]==24||
         g_sys_status_cache[0]==25||g_sys_status_cache[0]==27)
         {
-        SET_INPUT(108, SYSStopping);//停止中
+        SET_INPUT(MVEMS_SYS_INPUT_REG.SystemStatusSummary, SYSStopping);//停止中
         }
         else if(g_sys_status_cache[0]==0||g_sys_status_cache[0]==20)
         {
-        SET_INPUT(108, SYSClearFAULT);//配置中
+        SET_INPUT(MVEMS_SYS_INPUT_REG.SystemStatusSummary, SYSClearFAULT);//配置中
         }
         else if(g_sys_status_cache[0]==2||g_sys_status_cache[0]==15||g_sys_status_cache[0]==16||g_sys_status_cache[0]==21
         ||g_sys_status_cache[0]==22)
         {
-        SET_INPUT(108, SYSStarting);//启动中
+        SET_INPUT(MVEMS_SYS_INPUT_REG.SystemStatusSummary, SYSStarting);//启动中
         }
         else if(g_sys_status_cache[0]==SYSBlackStopsetvalue||g_sys_status_cache[0]==SYSBlackStopcheckvalue)
         {
-        SET_INPUT(108, SYSBLACKSTART);//黑启动中
+        SET_INPUT(MVEMS_SYS_INPUT_REG.SystemStatusSummary, SYSBLACKSTART);//黑启动中
         }
         else 
         {
-        SET_INPUT(108, g_sys_status_cache[0]);
+        SET_INPUT(MVEMS_SYS_INPUT_REG.SystemStatusSummary, g_sys_status_cache[0]);
         }
         return;
     }
     if (seen == (1u << 1)) 
     { 
-        SET_INPUT(106, g_sys_status_cache[1]); 
+        SET_INPUT(SYSTEM_STATUS, g_sys_status_cache[1]);
        // LOG_INFO("g_sys_status_cache[1]=%d",g_sys_status_cache[1]);
         if(g_sys_status_cache[1]==13||g_sys_status_cache[1]==14||g_sys_status_cache[1]==23||g_sys_status_cache[1]==24||
         g_sys_status_cache[1]==25||g_sys_status_cache[1]==27)
         {
-        SET_INPUT(108, SYSStopping);//停止中
+        SET_INPUT(MVEMS_SYS_INPUT_REG.SystemStatusSummary, SYSStopping);//停止中
         }
         else if(g_sys_status_cache[1]==0||g_sys_status_cache[1]==20)
         {
-        SET_INPUT(108, SYSClearFAULT);//配置中
+        SET_INPUT(MVEMS_SYS_INPUT_REG.SystemStatusSummary, SYSClearFAULT);//配置中
         }
         else if(g_sys_status_cache[1]==2||g_sys_status_cache[1]==15||g_sys_status_cache[1]==16||g_sys_status_cache[1]==21
         ||g_sys_status_cache[1]==22)
         {
-        SET_INPUT(108, SYSStarting);//启动中
+        SET_INPUT(MVEMS_SYS_INPUT_REG.SystemStatusSummary, SYSStarting);//启动中
         }
         else if(g_sys_status_cache[1]==SYSBlackStopsetvalue||g_sys_status_cache[1]==SYSBlackStopcheckvalue)
         {
-        SET_INPUT(108, SYSBLACKSTART);//黑启动中
+        SET_INPUT(MVEMS_SYS_INPUT_REG.SystemStatusSummary, SYSBLACKSTART);//黑启动中
         }
         else 
         {
-        SET_INPUT(108, g_sys_status_cache[1]);
+        SET_INPUT(MVEMS_SYS_INPUT_REG.SystemStatusSummary, g_sys_status_cache[1]);
         }
         return; 
     }
@@ -1352,22 +1389,22 @@ static void update_global_SYSTEM_STATUS(void)
     /* 规则 1：任一 sys 是 ALARM，全局 ALARM */
     if (s0 == ALARM || s1 == ALARM) 
     {
-        SET_INPUT(106, ALARM);
-        SET_INPUT(108, ALARM);
+        SET_INPUT(SYSTEM_STATUS, ALARM);
+        SET_INPUT(MVEMS_SYS_INPUT_REG.SystemStatusSummary, ALARM);
         return;
     }
     /* 规则 4：否则任一 sys 是 FAULT FAULT */
-    if (s0 == FAULT || s1 == FAULT||GET_INPUT(107)) 
+    if (s0 == FAULT || s1 == FAULT||GET_INPUT(SYSTEM_FAULT_SUMMARY))
     {
-        SET_INPUT(106, FAULT);
-        SET_INPUT(108, FAULT);
+        SET_INPUT(SYSTEM_STATUS, FAULT);
+        SET_INPUT(MVEMS_SYS_INPUT_REG.SystemStatusSummary, FAULT);
         return;
     }
     /* 规则 2：否则任一 sys 是 WARN，全局 WARN */
     if (s0 == WARN || s1 == WARN) 
     {
-        SET_INPUT(106, WARN);
-        SET_INPUT(108, WARN);
+        SET_INPUT(SYSTEM_STATUS, WARN);
+        SET_INPUT(MVEMS_SYS_INPUT_REG.SystemStatusSummary, WARN);
         return;
     }
 
@@ -1375,13 +1412,13 @@ static void update_global_SYSTEM_STATUS(void)
     if (s0 == WARNRUN || s1 == WARNRUN) 
     {
 
-        SET_INPUT(106, WARN);
-        SET_INPUT(108, WARN);
+        SET_INPUT(SYSTEM_STATUS, WARN);
+        SET_INPUT(MVEMS_SYS_INPUT_REG.SystemStatusSummary, WARN);
         return;
     }
 
     /* 规则 5：否则按 优先级 选一个代表整体的运行态 */
-    SET_INPUT(106, (sys_state_rank(s1) > sys_state_rank(s0)) ? s1 : s0);
+    SET_INPUT(SYSTEM_STATUS, (sys_state_rank(s1) > sys_state_rank(s0)) ? s1 : s0);
     if(g_sys_status_cache[0]==13||g_sys_status_cache[0]==14||g_sys_status_cache[0]==23||g_sys_status_cache[0]==24||
     g_sys_status_cache[0]==25||g_sys_status_cache[0]==27)
     {
@@ -1426,7 +1463,7 @@ static void update_global_SYSTEM_STATUS(void)
 
         s1 = SYSBLACKSTART;   
     }
-    SET_INPUT(108, (sys_state_rank_simple(s1) > sys_state_rank_simple(s0)) ? s1 : s0);
+    SET_INPUT(MVEMS_SYS_INPUT_REG.SystemStatusSummary, (sys_state_rank_simple(s1) > sys_state_rank_simple(s0)) ? s1 : s0);
 
 }
 /* ===================== SYS_State_Run：仅展示与锁存相关改动 ===================== */
@@ -1460,7 +1497,6 @@ static void update_global_SYSTEM_STATUS(void)
 void SYS_State_BlackStart_Run(volatile SYS_State_ENUM *state, INT8U sys_num)
 {
       sysPara *sys_cfg = SysConf_GetInfo();
-    const INT16U ems_cmd = Get_In_Sys(sys_num);
     black_start_log_status(state[sys_num], sys_num);
     /* 0) 每次循环：同步 EMS 掩码 */
     EMS_Read_Control_Mask();
@@ -1485,7 +1521,7 @@ void SYS_State_BlackStart_Run(volatile SYS_State_ENUM *state, INT8U sys_num)
             }
         }
 
-        state[sys_num] = SYSInit;
+        state[sys_num] = SYSBlackWaitEnable;
 
         /* 断联直接锁存 ALARM，避免后续被 SYSInit/SYSRun 覆盖 */
         g_sys_alarm_latch[sys_num] = ALARM;
@@ -1493,94 +1529,80 @@ void SYS_State_BlackStart_Run(volatile SYS_State_ENUM *state, INT8U sys_num)
         g_sys_status_seen_mask |= (INT8U)(1u << sys_num);
         update_global_SYSTEM_STATUS();
 
-        LOG_INFO("SYS-%d forced to SYSInit (PCS comm lost).", sys_num);
-        if (ems_cmd != SYS_EVENT_CMD_START && ems_cmd != SYS_EVENT_CMD_STOP)
-        {
-            black_start_log_status(state[sys_num], sys_num);
-            return;
-        }
+        LOG_INFO("SYS-%d waiting for new EMS enable (PCS comm lost).", sys_num);
+        return;
     }
     if (black_start==1) 
     {
         black_start = 0;
         for(uint8_t sys_num=0;((sys_num < sys_cfg->sysNum) && (sys_num < MAX_SYS_NUM));sys_num++)
         {
+        Clear_In_Sys(sys_num);
         Clear_Out_Sys(sys_num);
         event_id[sys_num]  = 0;
         last_time[sys_num] = Timer_GetTick();
-        state[sys_num] = SYSInit;  
+        island_check_failed[sys_num] = 0;
+        island_clear_retry_count[sys_num] = 0;
+        state[sys_num] = SYSBlackWaitEnable;
         }
 
 
     }
 
-    if (black_start_apply_restart(state, sys_num))
+    /* 等待态由状态表消费使能；其他阶段仍支持 EMS 主动重启本轮流程。 */
+    if (state[sys_num] != SYSBlackWaitEnable && consume_black_start_request(sys_num))
     {
-        event_id[sys_num] = 0;
-        event_in[sys_num] = 0;
-        event_out[sys_num] = 0;
-        event_in_time[sys_num] = 0;
-        event_out_time[sys_num] = 0;
-        last_time[sys_num] = Timer_GetTick();
-        if (ems_cmd != SYS_EVENT_CMD_START && ems_cmd != SYS_EVENT_CMD_STOP)
-        {
-            black_start_log_status(state[sys_num], sys_num);
-            return;
-        }
-    }
-
-    if (black_start_forward_command(state, sys_num, ems_cmd))
-    {
-        g_sys_status_cache[sys_num] = g_sys_alarm_latch[sys_num] != 0 ?
-            g_sys_alarm_latch[sys_num] : calc_sys_status_out(sys_num, state[sys_num]);
-        g_sys_status_seen_mask |= (INT8U)(1u << sys_num);
-        update_global_SYSTEM_STATUS();
-        black_start_log_status(state[sys_num], sys_num);
+        LOG_INFO("[BlackStart][G%u] %s -> SYSInit: new EMS enable request consumed",
+                 (unsigned)(sys_num + 1), black_start_state_name(state[sys_num]));
+        state[sys_num] = SYSInit;
         return;
     }
 
     /* 3) 正常推进：先做通信边沿检测 */
     check_pcs_limit();
     Update_Input_Bit_Status(sys_num);//更新LC对EMS的映射状态点位
+    INT16U now = (INT16U)state[sys_num];
+    INT16U out = calc_sys_status_out(sys_num, now);
+    if (severity_rank(out) > 0) {
+        /* 出现 ALARM/WARN/WARNRUN：锁存（只升不降） */
+        if (severity_rank(out) > severity_rank(g_sys_alarm_latch[sys_num]))
+        {
+            g_sys_alarm_latch[sys_num] = out;
+        }
+    } else {
+        /* 非告警态：只有满足清除条件才清锁存 */
+        if (g_sys_alarm_latch[sys_num] != 0 && sys_clear_latch_ok(sys_num))
+        {
+            g_sys_alarm_latch[sys_num] = 0;
+        }
+    }
+
+    /* 对外展示*/
+    if (g_sys_alarm_latch[sys_num] != 0)
+    {
+        out = g_sys_alarm_latch[sys_num];
+    }
+
+    /* 缓存并聚合到全局 106 */
+    g_sys_status_cache[sys_num] = out;
+    g_sys_status_seen_mask |= (INT8U)(1u << sys_num);
+    update_global_SYSTEM_STATUS();
     for (INT8U i = 0; i < LIST_SIZE; i++) {
-        if (state_list[i].now_state == state[sys_num]) 
+        if (state_list[i].now_state == state[sys_num])
         {
 
-            INT16U now = (INT16U)state_list[i].now_state;
-            INT16U out = calc_sys_status_out(sys_num, now);          
-            if (severity_rank(out) > 0) {
-                /* 出现 ALARM/WARN/WARNRUN：锁存（只升不降） */
-                if (severity_rank(out) > severity_rank(g_sys_alarm_latch[sys_num])) 
-                {
-                    g_sys_alarm_latch[sys_num] = out;
-                }
-            } else {
-                /* 非告警态：只有满足清除条件才清锁存 */
-                if (g_sys_alarm_latch[sys_num] != 0 && sys_clear_latch_ok(sys_num)) 
-                {
-                    g_sys_alarm_latch[sys_num] = 0;
-                }
-            }
-
-            /* 对外展示*/
-            if (g_sys_alarm_latch[sys_num] != 0) 
-            {
-                out = g_sys_alarm_latch[sys_num];
-            }
-
-            /* 缓存并聚合到全局 106 */
-            g_sys_status_cache[sys_num] = out;
-            g_sys_status_seen_mask |= (INT8U)(1u << sys_num);
-            update_global_SYSTEM_STATUS();       
             event_id[sys_num] = 0;
             state_list[i].fun((INT16U *)event_id, sys_num, state[sys_num]);
 
             if (state_list[i].eventId == event_id[sys_num]) 
             {
-                if (state_list[i].next_state == state[sys_num])
-                    break;
                 state[sys_num] = state_list[i].next_state;
-                break;
+                if (state_list[i].string != NULL)
+                {
+                    LOG_INFO("[BlackStart][G%u] %s -> %s: %s", (unsigned)sys_num + 1,
+                             black_start_state_name(state_list[i].now_state),
+                             black_start_state_name(state_list[i].next_state), state_list[i].string);
+                }
             }
         }
     }

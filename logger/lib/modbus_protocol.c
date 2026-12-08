@@ -19,6 +19,7 @@
 #define _DEFAULT_SOURCE 1
 #endif
 #define _POSIX_C_SOURCE 200809L
+#include "taida_status_frames.h"
 #include "main.h"
 #include "modbus_protocol.h"
 #include <stdint.h>           // 
@@ -123,6 +124,7 @@ void Modbus_TCP_Read(int socket_fd, INT8U device_id, INT8U cmd_type, INT16U star
 
     //发送
     write_flag=write(socket_fd, SendBuffer, 12);
+    taida_status_read_tx(socket_fd, SendBuffer, write_flag);
    // LOG_INFO("socket_fd:%d,device_id:%d,cmd_type:%d,start_addr:%d,length:%d",socket_fd,device_id,cmd_type,start_addr,length);
     if(write_flag==-1)
     {

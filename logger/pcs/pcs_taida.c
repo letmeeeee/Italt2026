@@ -3,6 +3,7 @@
 #define _DEFAULT_SOURCE 1
 #endif
 #define _POSIX_C_SOURCE 200809L
+#include "taida_status_frames.h"
 #include <math.h>
 #include "main.h"
 #include "time.h"
@@ -579,6 +580,7 @@ void PCS_Taida_Task(const char *arg)
             timeout_cnt = 0;
             //PCS通讯正常
             LOG_INFO("PCS-%d: 服务端连接成功! ip:%s[port:%d]", pcs_num, sys_cfg->pcs_ip[pcs_num], sys_cfg->pcs_port[pcs_num]);
+            taida_status_reader_connected(pcs_num, socket_fd);
             int recv_bytes = 0;
         
             while (1)

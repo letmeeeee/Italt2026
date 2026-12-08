@@ -12,6 +12,7 @@
  * HISTORY : 新规
  */
 
+#include "taida_status_frames.h"
 #include "main.h"
 #include "tcp_socket.h"
 
@@ -273,6 +274,7 @@ int Recv_Modbus_Back(int socket_fd, int dev_num, int recv_size, DATA_PROCESS han
     else
     {
         result = recv_bytes;
+        taida_status_read_rx(socket_fd, recv_buf, recv_bytes);
         handler(recv_buf, dev_num); // 处理数据
     }
 
