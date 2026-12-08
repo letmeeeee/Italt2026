@@ -153,7 +153,50 @@
 #define LOG_PRINTF_CNT            (5)     //打印次数限制  
 #define CONNECT_DELAY_TIME        (5)     //socket再次连接延时时间  
 
-#define DC_CHAN_RATE_POWER     (1250)
+// #define IS_G3_PCS // 定义是G3 PCS，G2 PCS不定义
+
+#ifdef IS_G3_PCS
+    #define MV_Max_Power_1                 (12500) //MV最大功率--四台PCS
+    #define MV_Max_Power_2                 (9375) //MV最大功率--三台PCS
+    #define MV_Max_Power_3                 (6250)  //MV最大功率--两台PCS
+    #define PCS_Max_Power                  (3125)  //PCS最大功率限定为3125
+
+    #define MV_Max_Power_5MW                 (6250)  //MV最大功率--两台PCS
+    #define PCS_Max_Power_5MW                (3125)  //PCS最大功率限定为3125
+    
+    #define DC_CHAN_RATE_POWER               (1562)
+
+    /* PCS有效额定视在功率 */
+    #define PCS_RATED_S_FULL_KVA        (3125.0f)
+    #define PCS_RATED_S_HALF_KVA        (1562.0f)
+    #define PCS_RATED_S_ZERO_KVA        (0.0f)
+
+    /* PCS有效额定视在功率--5.5MW,6.9MW工况 */
+    #define PCS_RATED_S_FULL_KVA_5MW       (3125.0f)
+    #define PCS_RATED_S_HALF_KVA_5MW       (1562.0f)
+    #define PCS_RATED_S_ZERO_KVA_5MW       (0.0f)
+#else
+    #define MV_Max_Power_1                 (10000) //MV最大功率--四台PCS
+    #define MV_Max_Power_2                 (7500) //MV最大功率--三台PCS
+    #define MV_Max_Power_3                 (5000)  //MV最大功率--两台PCS
+    #define PCS_Max_Power                  (2500)  //PCS最大功率限定为2500
+
+    #define MV_Max_Power_5MW                 (5000)  //MV最大功率--两台PCS
+    #define PCS_Max_Power_5MW                (2500)  //PCS最大功率限定为2500
+    
+    #define DC_CHAN_RATE_POWER               (1250)
+
+    /* PCS有效额定视在功率 */
+    #define PCS_RATED_S_FULL_KVA        (2500.0f)
+    #define PCS_RATED_S_HALF_KVA        (1250.0f)
+    #define PCS_RATED_S_ZERO_KVA        (0.0f)
+
+    /* PCS有效额定视在功率--5.5MW,6.9MW工况 */
+    #define PCS_RATED_S_FULL_KVA_5MW       (2500.0f)
+    #define PCS_RATED_S_HALF_KVA_5MW       (1250.0f)
+    #define PCS_RATED_S_ZERO_KVA_5MW       (0.0f)
+#endif
+
 
 //通用类型
 typedef unsigned char  BOOLEAN;

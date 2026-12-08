@@ -1436,10 +1436,7 @@ static void Accept_Client_Connect(int *pserver_fd)
         return;
     }
     LOG_INFO("EMS New Client (fd:%d) connect\n", client_fd);
-    pthread_t client_thread_id = 0;
-    pthread_attr_t client_thread_attr;
-    pthread_attr_init(&client_thread_attr);
-    pthread_attr_setdetachstate(&client_thread_attr, PTHREAD_CREATE_DETACHED);
+  
 
     /* 为每个连接分配上下文，传 fd */
     ClientCtx *ctx = (ClientCtx *)malloc(sizeof(ClientCtx));
@@ -1450,7 +1447,10 @@ static void Accept_Client_Connect(int *pserver_fd)
         return;
     }
     ctx->fd = client_fd;
-
+    pthread_t client_thread_id = 0;
+    pthread_attr_t client_thread_attr;
+    pthread_attr_init(&client_thread_attr);
+    pthread_attr_setdetachstate(&client_thread_attr, PTHREAD_CREATE_DETACHED);
     if (pthread_create(&client_thread_id, &client_thread_attr, Server_Handle_Data, ctx) != 0)
     {
         LOG_INFO("EMS Client (fd:%d) pthread create Error:%s\n", client_fd, strerror(errno));
@@ -1459,9 +1459,9 @@ static void Accept_Client_Connect(int *pserver_fd)
         free(ctx);
         return;
     }
-    pthread_attr_destroy(&client_thread_attr);
     LOG_INFO("EMS Client (fd:%d) Connect from %s:%d\n",
              client_fd, inet_ntoa(client_addr.sin_addr), ntohs(client_addr.sin_port));
+    pthread_attr_destroy(&client_thread_attr);
     usleep(10 * 1000);
 }
 /**

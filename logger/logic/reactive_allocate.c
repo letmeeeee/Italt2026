@@ -2,7 +2,7 @@
 #include <math.h>
 
 #include "main.h"
-
+#include "system.h"
 
 
 uint8_t qp_pp_flag = 0;
@@ -819,7 +819,7 @@ void MV_PQ_Control_B(
 
     MV_CalcPCSActivePower(p_result);
 
-    if(GET_HOLD(1012) == 1)
+    if(GET_HOLD(12) == 1)
     {
          MV_ReactivePowerControl_B(
         total_q_cmd,

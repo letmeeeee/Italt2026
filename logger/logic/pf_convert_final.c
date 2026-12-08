@@ -56,7 +56,7 @@ bool P_PF_to_S_pf_cmd(float P, float PF, float* S_cmd, float* pf_cmd)
     float pf_abs  = f_clamp(f_abs(PF), PF_MIN, 1.0f - PF_EPS);
     float S_abs = f_abs(P) / pf_abs;
     float Q_abs = sqrtf((S_abs * S_abs) - (P * P));
-    float S_max = (singlePcsMaster == 1) ? (2750) : (2500); /* 单台PCS容量 */
+    float S_max = (singlePcsMaster == 1) ? (PCS_Max_Power_5MW) : (PCS_Max_Power); /* 单台PCS容量 */
     if (!within_apparent_limit(P, Q_abs, S_max))
     {
         return false ;

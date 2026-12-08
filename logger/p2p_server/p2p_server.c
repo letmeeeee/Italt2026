@@ -54,6 +54,7 @@ static void* server_handle_data(void *arg)
     static int volatile connect_num = 0;               // 统计链接的客户端数量
     static unsigned int volatile connect_time = 0;     // 统计链接的客户端总次数
     static unsigned int volatile connect_ID_min = UINT_MAX; // 链接的最小序号
+    static unsigned int volatile connect_ID_max = 0;        // 链接的最大序号
 
     int numbytes = 0;
     u16_conv Temp;
@@ -90,26 +91,38 @@ static void* server_handle_data(void *arg)
         }
         return NULL;
     }
-    connect_num++;
-    connect_time++;
- 
- 
-    LOG_INFO("P2P Client[%d] new connect success! (fd:%d) ", connect_num, new_fd_thread);
-    SET_INPUT(P2P_mode,1);
 
     unsigned short *pTimeCnt  = (unsigned short*)malloc(sizeof(unsigned short));
     unsigned int *pConnectID  = (unsigned int*)malloc(sizeof(unsigned int));
-    if (!pTimeCnt || !pConnectID) {
-        if (new_fd_thread > 0) {
+    // 单独判断 + 安全释放（核心修复）
+    if (pTimeCnt == NULL || pConnectID == NULL)
+    {
+        if (new_fd_thread > 0)
+        {
             close(new_fd_thread);
         }
-        free(pTimeCnt);
-        free(pConnectID);
-        SET_INPUT(P2P_mode,0);
+        // 只释放 成功分配 的指针，避免崩溃
+        if (pTimeCnt != NULL)
+        {
+            free(pTimeCnt);
+            pTimeCnt = NULL; // 释放后置空
+        }
+        if (pConnectID != NULL)
+        {
+            free(pConnectID);
+            pConnectID = NULL;
+        }
+        // 生产环境建议加错误日志
+        LOG_INFO("P2P malloc failed (fd:%d)", new_fd_thread);
         return NULL;
     }
     *pTimeCnt = 0;
+    connect_num++;
+    connect_time++;
     *pConnectID = connect_time;
+    connect_ID_max = *pConnectID;
+    LOG_INFO("P2P Client[%d] new connect success! (fd:%d) ", connect_num, new_fd_thread);
+    SET_INPUT(P2P_mode, 1);
 
     while (1)
     {
@@ -120,6 +133,7 @@ static void* server_handle_data(void *arg)
 
         // 收信
         memset(buffer, 0, sizeof(buffer));
+        memset(Sendbuffer, 0, sizeof(Sendbuffer));
         numbytes = recv(new_fd_thread, buffer, TCP_SERVER_RECV_LEN, 0);
 
         // 接收错误
@@ -133,7 +147,7 @@ static void* server_handle_data(void *arg)
             // 其他错误
             if ((numbytes < 0) && (errno != EAGAIN))
             {
-                LOG_INFO("P2P Other socket fault!\n");
+                LOG_INFO("P2P socket recv error fd:%d errno:%d %s", new_fd_thread, errno, strerror(errno));
             }
             (*pTimeCnt) = 0;
             if (new_fd_thread > 0)
@@ -144,9 +158,6 @@ static void* server_handle_data(void *arg)
          
             LOG_INFO("P2P Client[%d] Close the TCP server socket! (fd:%d) ", connect_num, new_fd_thread);
             // 对方关闭连接，或者连接出现错误，则关闭退出线程。
-
-                SET_INPUT(P2P_mode,0);
-
             break;
         }
         // 超时
@@ -160,9 +171,6 @@ static void* server_handle_data(void *arg)
                     close(new_fd_thread);
                 }
                 connect_num--;
-
-                SET_INPUT(P2P_mode,0);
-
                 LOG_INFO("P2P Client[%d] Close the TCP server socket! (fd:%d) ", connect_num, new_fd_thread);
                 break;
             }
@@ -351,21 +359,29 @@ static void* server_handle_data(void *arg)
 
         if ((connect_num >= (MAX_CLIENT_NUM - 1)) && (connect_ID_min == (*pConnectID)))
         {
-            if (new_fd_thread > 0)
+            if (connect_ID_max <= (connect_ID_min + (MAX_CLIENT_NUM / 5))) // 最新序号和最老序号接近时，仅纠偏连接计数
             {
-                close(new_fd_thread);
+                connect_num--;
+                LOG_INFO("P2P Client[%d] Leave the TCP server socket! (fd:%d,connect_ID_min:%u,connect_ID_max:%u) ",
+                         connect_num, new_fd_thread, connect_ID_min, connect_ID_max);
             }
-            connect_num--;
-
-                SET_INPUT(P2P_mode,0);
-
-            LOG_INFO("P2P Client[%d] Close the TCP server socket! (fd:%d,connect_ID_min:%d) ",
-                     connect_num, new_fd_thread, connect_ID_min);
+            else
+            {
+                if (new_fd_thread > 0)
+                {
+                    close(new_fd_thread);
+                }
+                connect_num--;
+                LOG_INFO("P2P Client[%d] Close the TCP server socket! (fd:%d,connect_ID_min:%u) ",
+                         connect_num, new_fd_thread, connect_ID_min);
+            }
             break;
         }
     }
 
+    SET_INPUT(P2P_mode, 0);
     connect_ID_min = UINT_MAX;
+    connect_ID_max = 0;
     free(pTimeCnt);
     free(pConnectID);
     return NULL;
@@ -389,11 +405,6 @@ static void Accept_Client_Connect(int *pserver_fd)
 
     LOG_INFO("P2P New Client (fd:%d) connect\n", client_fd);
 
-    pthread_t client_thread_id = 0;
-    pthread_attr_t client_thread_attr;
-    pthread_attr_init(&client_thread_attr);
-    pthread_attr_setdetachstate(&client_thread_attr, PTHREAD_CREATE_DETACHED);
-
     /* 为每个连接分配上下文，传 fd */
     ClientCtx *ctx = (ClientCtx*)malloc(sizeof(ClientCtx));
     if (!ctx) {
@@ -403,18 +414,23 @@ static void Accept_Client_Connect(int *pserver_fd)
     }
     ctx->fd = client_fd;
 
-    if (pthread_create(&client_thread_id, &client_thread_attr, server_handle_data, ctx) != 0)
+    pthread_t client_thread_id = 0;
+    pthread_attr_t client_thread_attr;
+    pthread_attr_init(&client_thread_attr);
+    pthread_attr_setdetachstate(&client_thread_attr, PTHREAD_CREATE_DETACHED);
+    int ret = pthread_create(&client_thread_id, &client_thread_attr, server_handle_data, ctx);
+    pthread_attr_destroy(&client_thread_attr);
+    if (ret != 0)
     {
-        LOG_INFO("P2P Client (fd:%d) pthread create Error:%s\n", client_fd, strerror(errno));
-
+        LOG_INFO("P2P Client (fd:%d) pthread create Error:%s\n", client_fd, strerror(ret));
         close(client_fd);
         free(ctx);
         return;
     }
 
-        LOG_INFO("P2P Client (fd:%d) Connect from %s:%d\n",
-        client_fd, inet_ntoa(client_addr.sin_addr), ntohs(client_addr.sin_port));
-        usleep(10 * 1000);
+    LOG_INFO("P2P Client (fd:%d) Connect from %s:%d\n",
+             client_fd, inet_ntoa(client_addr.sin_addr), ntohs(client_addr.sin_port));
+    usleep(10 * 1000);
 }
 
 void Task_P2P_Server(void)

@@ -50,7 +50,7 @@ static void Cem_DataProcess(const unsigned char *ptr, int num)
         {
             if((sys_cfg->measure_protocol[0] ==MEASURE_FINLAND_KORK) || (sys_cfg->measure_protocol[0] ==MEASURE_FINLAND_KAN))
             {
-                for (i = 0; (i < (pbuf[8]/2)) && ((i*2) < PCS_BUFF_LEN); i++)           
+                for (i = 0; (i < (pbuf[8]/2)) && ((i*2) < Rec_BUFF_LEN); i++)           
                 {
                     RegVal.D8[1] = pbuf[dataddr++];     //（高字节在前、低字节在后）
                     RegVal.D8[0] = pbuf[dataddr++]; 
@@ -60,7 +60,7 @@ static void Cem_DataProcess(const unsigned char *ptr, int num)
             }
             else if((sys_cfg->measure_protocol[0] ==MEASURE_SWEDEN_13_8MW) || (sys_cfg->measure_protocol[0] ==MEASURE_SWEDEN_6_25MW))
             {
-                for (i = 0; (i < (pbuf[8]/2)) && ((i*2) < PCS_BUFF_LEN); i++)
+                for (i = 0; (i < (pbuf[8]/2)) && ((i*2) < Rec_BUFF_LEN); i++)
                 {
                     RegVal.D8[1] = pbuf[dataddr++];
                     RegVal.D8[0] = pbuf[dataddr++];
@@ -69,7 +69,7 @@ static void Cem_DataProcess(const unsigned char *ptr, int num)
             }
             else if (sys_cfg->measure_protocol[0] == MEASURE_NETHERLANDS)
             {
-                for (i = 0; (i < (pbuf[8]/2)) && ((i*2) < PCS_BUFF_LEN); i++)
+                for (i = 0; (i < (pbuf[8]/2)) && ((i*2) < Rec_BUFF_LEN); i++)
                 {
                     RegVal.D8[1] = pbuf[dataddr++];
                     RegVal.D8[0] = pbuf[dataddr++];
@@ -78,7 +78,7 @@ static void Cem_DataProcess(const unsigned char *ptr, int num)
             }
             else if ((sys_cfg->measure_protocol[0] == MEASURE_UK_10MW)||(sys_cfg->measure_protocol[0] == MEASURE_UK_5_5MW))
             {
-                for (i = 0; (i < (pbuf[8]/2)) && ((i*2) < PCS_BUFF_LEN); i++)
+                for (i = 0; (i < (pbuf[8]/2)) && ((i*2) < Rec_BUFF_LEN); i++)
                 {
                     RegVal.D8[1] = pbuf[dataddr++];
                     RegVal.D8[0] = pbuf[dataddr++];
@@ -87,7 +87,7 @@ static void Cem_DataProcess(const unsigned char *ptr, int num)
             }
             else
             {
-                for (i = 0; (i < (pbuf[8]/2)) && ((i*2) < PCS_BUFF_LEN); i++)           
+                for (i = 0; (i < (pbuf[8]/2)) && ((i*2) < Rec_BUFF_LEN); i++)           
                 {
                     RegVal.D8[1] = pbuf[dataddr++];     //（高字节在前、低字节在后）
                     RegVal.D8[0] = pbuf[dataddr++]; 
@@ -128,7 +128,7 @@ static void Cem_DataProcess(const unsigned char *ptr, int num)
         {
             if(sys_cfg->measure_protocol[0] ==MEASURE_FINLAND_KORK)
                 {
-                    for (i = 0; (i < (pbuf[8]/2)) && ((i*2) < PCS_BUFF_LEN); i++)           
+                    for (i = 0; (i < (pbuf[8]/2)) && ((i*2) < Rec_BUFF_LEN); i++)           
                     {
                         RegVal.D8[1] = pbuf[dataddr++];     //（高字节在前、低字节在后）
                         RegVal.D8[0] = pbuf[dataddr++]; 
@@ -140,7 +140,7 @@ static void Cem_DataProcess(const unsigned char *ptr, int num)
                 }
                 else if(sys_cfg->measure_protocol[0] ==MEASURE_FINLAND_KAN)
                 {
-                    for (i = 0; (i < (pbuf[8]/2)) && ((i*2) < PCS_BUFF_LEN); i++)           
+                    for (i = 0; (i < (pbuf[8]/2)) && ((i*2) < Rec_BUFF_LEN); i++)           
                     {
                         RegVal.D8[1] = pbuf[dataddr++];     //（高字节在前、低字节在后）
                         RegVal.D8[0] = pbuf[dataddr++]; 
@@ -152,7 +152,7 @@ static void Cem_DataProcess(const unsigned char *ptr, int num)
                 }
                 else if((sys_cfg->measure_protocol[0] ==MEASURE_SWEDEN_13_8MW) || (sys_cfg->measure_protocol[0] ==MEASURE_SWEDEN_6_25MW))
                 {
-                    for (i = 0; (i < (pbuf[8]/2)) && ((i*2) < PCS_BUFF_LEN); i++)
+                    for (i = 0; (i < (pbuf[8]/2)) && ((i*2) < Rec_BUFF_LEN); i++)
                     {
                         RegVal.D8[1] = pbuf[dataddr++];
                         RegVal.D8[0] = pbuf[dataddr++];
@@ -164,7 +164,7 @@ static void Cem_DataProcess(const unsigned char *ptr, int num)
                 }
                 else if (sys_cfg->measure_protocol[0] == MEASURE_NETHERLANDS)
                 {
-                    for (i = 0; (i < (pbuf[8]/2)) && ((i*2) < PCS_BUFF_LEN); i++)
+                    for (i = 0; (i < (pbuf[8]/2)) && ((i*2) < Rec_BUFF_LEN); i++)
                     {
                         RegVal.D8[1] = pbuf[dataddr++];
                         RegVal.D8[0] = pbuf[dataddr++];
@@ -176,7 +176,7 @@ static void Cem_DataProcess(const unsigned char *ptr, int num)
                 }
                 else if ((sys_cfg->measure_protocol[0] == MEASURE_UK_10MW)||(sys_cfg->measure_protocol[0] == MEASURE_UK_5_5MW))
                 {
-                    for (i = 0; (i < (pbuf[8]/2)) && ((i*2) < PCS_BUFF_LEN); i++)
+                    for (i = 0; (i < (pbuf[8]/2)) && ((i*2) < Rec_BUFF_LEN); i++)
                     {
                         RegVal.D8[1] = pbuf[dataddr++];
                         RegVal.D8[0] = pbuf[dataddr++];
@@ -186,7 +186,7 @@ static void Cem_DataProcess(const unsigned char *ptr, int num)
                 }
                 else
                 {
-                    for (i = 0; (i < (pbuf[8]/2)) && ((i*2) < PCS_BUFF_LEN); i++)           
+                    for (i = 0; (i < (pbuf[8]/2)) && ((i*2) < Rec_BUFF_LEN); i++)           
                     {
                         RegVal.D8[1] = pbuf[dataddr++];     //（高字节在前、低字节在后）
                         RegVal.D8[0] = pbuf[dataddr++]; 
@@ -361,7 +361,7 @@ void Cem9000_Task(const char *arg)
                         }
                 
                 
-                numbytes=Recv_Modbus_Back(socket_fd, measure_num, PCS_BUFF_LEN, Cem_DataProcess);
+                numbytes=Recv_Modbus_Back(socket_fd, measure_num, Rec_BUFF_LEN, Cem_DataProcess);
 
                   if (numbytes < 0)  
                 {

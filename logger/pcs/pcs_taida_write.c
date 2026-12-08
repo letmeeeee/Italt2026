@@ -2853,7 +2853,7 @@ void MV_Power_allocate1(void)
 //LOG_INFO("state[0]:%d,state[1]:%d,getinput:%d,bms6_mode:%d,bms7_mode:%d", state[0], state[1], GET_INPUT(PCS_TAIDA_GROUP_INPUT_REG[0].SystemStateWord3), GET_INPUT(BMS_BAU_INPUT_REG[6].SystemRunMode), GET_INPUT(BMS_BAU_INPUT_REG[7].SystemRunMode));
 
     MV_PQ_Control_B(  GET_HOLD(1011), &g_MV_Power,&reactive_power);
-    Pp_Qp_flag = GET_HOLD(1012);            /* '<Root>/Pp_Qp_flag' */
+    Pp_Qp_flag = GET_HOLD(12);            /* '<Root>/Pp_Qp_flag' */
 
 
 

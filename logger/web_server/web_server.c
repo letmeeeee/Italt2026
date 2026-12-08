@@ -102,12 +102,13 @@ static void* Server_Handle_Data(void *arg)
     static int volatile connect_num = 0; // 统计链接的客户端数量
     static unsigned int volatile connect_time = 0;          // 统计链接的客户端总次数
     static unsigned int volatile connect_ID_min = UINT_MAX; // 链接的最小序号
-    int numbytes = 0;//接收数据长度
-    u16_conv Temp;//临时变量，用于拼接寄存器值
-    char buffer[TCP_SERVER_RECV_LEN] = {0};//接收数据缓冲区
-    char sendbuffer[TCP_SERVER_RECV_LEN] = {0};//发送数据缓冲区
-    char logstr[100] = {0};//日志字符串
-    char time_str[36] = {0};//时间字符串
+    static unsigned int volatile connect_ID_max = 0;        // 链接的最大序号
+    int numbytes = 0;                                       // 接收数据长度
+    u16_conv Temp;                                          // 临时变量，用于拼接寄存器值
+    char buffer[TCP_SERVER_RECV_LEN] = {0};                 // 接收数据缓冲区
+    char sendbuffer[TCP_SERVER_RECV_LEN] = {0};             // 发送数据缓冲区
+    char logstr[100] = {0};                                 // 日志字符串
+    char time_str[36] = {0};                                // 时间字符串
     bool is_sub = false;
     bool is_print = false;
     INT16U i = 0;
@@ -137,33 +138,50 @@ static void* Server_Handle_Data(void *arg)
         return NULL;
     }
 
-    connect_num++;
-    connect_time++;
+    //   connect_num++;
+    //    connect_time++;
     LOG_INFO("web Client[%d] new connect success! (fd:%d) ", connect_num, new_fd_thread);
-    unsigned short *ptimecnt   = malloc(sizeof(unsigned short));
-    unsigned int  *pconnectID  = malloc(sizeof(unsigned int));
-    if (!ptimecnt || !pconnectID)
+    // 1. 规范强转类型 + 分配内存
+    unsigned short *pTimeCnt = (unsigned short *)malloc(sizeof(unsigned short));
+    unsigned int *pConnectID = (unsigned int *)malloc(sizeof(unsigned int));
+    // 2. 单独判断 + 安全释放（核心修复）
+    if (pTimeCnt == NULL || pConnectID == NULL)
     {
         if (new_fd_thread > 0)
         {
             close(new_fd_thread);
         }
-        free(ptimecnt);
-        free(pconnectID);
+        // 只释放 成功分配 的指针，避免崩溃
+        if (pTimeCnt != NULL)
+        {
+            free(pTimeCnt);
+            pTimeCnt = NULL; // 释放后置空
+        }
+        if (pConnectID != NULL)
+        {
+            free(pConnectID);
+            pConnectID = NULL;
+        }
+        // 生产环境建议加错误日志
+        LOG_INFO("malloc failed"); // 打印系统级错误原因
         return NULL;
     }
-    *ptimecnt = 0;
-    *pconnectID = connect_time;
-
+    *pTimeCnt = 0;
+    connect_num++;
+    connect_time++;
+    *pConnectID = connect_time;
+    connect_ID_max = *pConnectID; // 记录最新序号
+    LOG_INFO("web Client[%d] new connect success! (fd:%d) ", connect_num, new_fd_thread);
     while (1)
     {
-        if ((*pconnectID) < connect_ID_min)
+        if ((*pConnectID) < connect_ID_min)
         {
-            connect_ID_min = (*pconnectID);
+            connect_ID_min = (*pConnectID);
         }
 
         // 收信
         memset(buffer, 0, sizeof(buffer));
+        memset(sendbuffer, 0, sizeof(sendbuffer));
         numbytes = recv(new_fd_thread, buffer, TCP_SERVER_RECV_LEN, 0);
 
         // 接收错误
@@ -177,9 +195,9 @@ static void* Server_Handle_Data(void *arg)
             // 其他错误
             if ((numbytes < 0) && (errno != EAGAIN))
             {
-                LOG_INFO("web Other socket fault!\n");
+                LOG_INFO("Web socket recv error fd:%d errno:%d %s", new_fd_thread, errno, strerror(errno));
             }
-            (*ptimecnt) = 0;
+            (*pTimeCnt) = 0;
             if (new_fd_thread > 0)
             {
                 close(new_fd_thread);
@@ -192,8 +210,8 @@ static void* Server_Handle_Data(void *arg)
         // 超时
         else if ((numbytes < 0) && (errno == EAGAIN))
         {
-            (*ptimecnt) += 1;
-            if ((*ptimecnt) > (50 * ((EMS_TIMEOUT_CNT / 100) + 5))) // 600s 清理僵尸进程
+            (*pTimeCnt) += 1;
+            if ((*pTimeCnt) > (50 * ((EMS_TIMEOUT_CNT / 100) + 5))) // 600s 清理僵尸进程
             {
                 if (new_fd_thread > 0)
                 {
@@ -210,7 +228,7 @@ static void* Server_Handle_Data(void *arg)
             // EMS通讯正常
             // 将保持寄存器3的远程控制使能状态映射到输入寄存器160
             SET_INPUT(160, GET_HOLD(3));
-            (*ptimecnt) = 0;
+            (*pTimeCnt) = 0;
 
             // 接收的数据
             sendbuffer[0] = buffer[0];
@@ -899,20 +917,31 @@ static void* Server_Handle_Data(void *arg)
 
             signal(SIGPIPE, SIG_IGN);
         }
-        if ((connect_num >= (MAX_CLIENT_NUM - 1)) && (connect_ID_min == (*pconnectID)))
+        if ((connect_num >= (MAX_CLIENT_NUM - 1)) && (connect_ID_min == (*pConnectID)))
         {
-            if (new_fd_thread > 0)
+            if (connect_ID_max <= (connect_ID_min + (MAX_CLIENT_NUM / 5))) // 最新序号和最老序号差得很近时，留住socket
             {
-                close(new_fd_thread);
+                connect_num--;
+                LOG_INFO("web Client[%d] Leave the TCP server socket! (fd:%d,connect_ID_min:%d,connect_ID_max:%d) ", connect_num, new_fd_thread, connect_ID_min, connect_ID_max);
             }
-            connect_num--;
-            LOG_INFO("web Client[%d] Close the TCP server socket! (fd:%d,connect_ID_min:%d) ", connect_num, new_fd_thread, connect_ID_min);
+            else
+            {
+                if (new_fd_thread > 0)
+                {
+                    close(new_fd_thread);
+                }
+                connect_num--;
+                LOG_INFO("web Client[%d] Close the TCP server socket! (fd:%d,connect_ID_min:%d) ", connect_num, new_fd_thread, connect_ID_min);
+            }
             break;
         }
     }
     connect_ID_min = UINT_MAX;
-    free(ptimecnt);
-    free(pconnectID);
+    connect_ID_max = 0;
+    free(pTimeCnt);
+    pTimeCnt = NULL;
+    free(pConnectID);
+    pConnectID = NULL;
     return NULL;
 }
 
@@ -945,10 +974,7 @@ static void* Server_Handle_Data(void *arg)
 
     LOG_INFO("web New Client (fd:%d) connect\n", client_fd);
 
-    pthread_t client_thread_id = 0;
-    pthread_attr_t client_thread_attr;
-    pthread_attr_init(&client_thread_attr);
-    pthread_attr_setdetachstate(&client_thread_attr, PTHREAD_CREATE_DETACHED);
+   
 
     /* 为每个连接分配上下文，传 fd */
     ClientCtx *ctx = (ClientCtx*)malloc(sizeof(ClientCtx));
@@ -958,19 +984,22 @@ static void* Server_Handle_Data(void *arg)
         return;
     }
     ctx->fd = client_fd;
-
+    pthread_t client_thread_id = 0;
+    pthread_attr_t client_thread_attr;
+    pthread_attr_init(&client_thread_attr);
+    pthread_attr_setdetachstate(&client_thread_attr, PTHREAD_CREATE_DETACHED);
     if (pthread_create(&client_thread_id, &client_thread_attr, Server_Handle_Data, ctx) != 0)
     {
         LOG_INFO("web Client (fd:%d) pthread create Error:%s\n", client_fd, strerror(errno));
-
+        pthread_attr_destroy(&client_thread_attr);
         close(client_fd);
         free(ctx);
         return;
     }
-
-        LOG_INFO("web Client (fd:%d) Connect from %s:%d\n",
-        client_fd, inet_ntoa(client_addr.sin_addr), ntohs(client_addr.sin_port));
-        usleep(10 * 1000);
+    LOG_INFO("web Client (fd:%d) Connect from %s:%d\n",
+    client_fd, inet_ntoa(client_addr.sin_addr), ntohs(client_addr.sin_port));
+    pthread_attr_destroy(&client_thread_attr);
+    usleep(10 * 1000);
 }
 /**
  * @brief web服务端任务，负责创建socket服务并监听客户端连接

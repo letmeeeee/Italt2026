@@ -67,6 +67,7 @@ static void server_handle_data_body(int fd)
     static int volatile connect_num = 0;            // 统计链接的客户端数量（注意：并发场景为近似值）
     static unsigned int volatile connect_time = 0;  // 统计链接的客户端总次数
     static unsigned int volatile connect_ID_min = UINT_MAX;
+    static unsigned int volatile connect_ID_max = 0;
 
     int numbytes = 0;
     u16_conv Temp;
@@ -102,22 +103,37 @@ static void server_handle_data_body(int fd)
 
     signal(SIGPIPE, SIG_IGN);
 
-    /* 连接计数 */
-    connect_num++;
-    connect_time++;
-    LOG_INFO("whitedevice Client[%d] new connect success! (fd:%d)", connect_num, fd);
-
     unsigned short *pTimeCnt  = (unsigned short*)malloc(sizeof(unsigned short));
     unsigned int  *pConnectID = (unsigned int*)malloc(sizeof(unsigned int));
-    if (!pTimeCnt || !pConnectID)
+    //  单独判断 + 安全释放（核心修复）
+    if (pTimeCnt == NULL || pConnectID == NULL)
     {
-        if (fd > 0) close(fd);
-        free(pTimeCnt);
-        free(pConnectID);
+        if (fd > 0)
+        {
+            close(fd);
+        }
+        // 只释放 成功分配 的指针，避免崩溃
+        if (pTimeCnt != NULL)
+        {
+            free(pTimeCnt);
+            pTimeCnt = NULL; // 释放后置空
+        }
+        if (pConnectID != NULL)
+        {
+            free(pConnectID);
+            pConnectID = NULL;
+        }
+        // 生产环境建议加错误日志
+        LOG_INFO("malloc failed"); // 打印系统级错误原因
         return;
     }
     *pTimeCnt   = 0;
+    /* 连接计数 */
+    connect_num++;
+    connect_time++;
     *pConnectID = connect_time;
+    connect_ID_max = *pConnectID;
+    LOG_INFO("whitedevice Client[%d] new connect success! (fd:%d)", connect_num, fd);
 
     while (1)
     {
@@ -125,6 +141,7 @@ static void server_handle_data_body(int fd)
 
 
         memset(buffer, 0, sizeof(buffer));
+        memset(Sendbuffer, 0, sizeof(Sendbuffer));
         numbytes = recv(fd, buffer, TCP_SERVER_RECV_LEN, 0);
 
         /* 连接关闭/错误 */
@@ -404,7 +421,7 @@ static void server_handle_data_body(int fd)
                 }
 
                 int pcsnum = -1;
-                SUB_State_ENUM state = Get_State_Sys(0);
+                SYS_State_ENUM state = Get_State_Sys(0);
 
                 if (sys_cfg->pcs_brand[0] == PCS_PE) {
                     if ((int)state == SYSRun) {
@@ -419,7 +436,7 @@ static void server_handle_data_body(int fd)
                 }
                 else if (sys_cfg->pcs_brand[0] == PCS_Taida) {
                     if ((Temp.D16>=27105&&Temp.D16<=27106)||(Temp.D16>=27000&&Temp.D16<=27046)||(Temp.D16>=27111&&Temp.D16<=27118)) pcsnum = 0;
-                    else if ((Temp.D16>=27405&&Temp.D16<=27406)||(Temp.D16>=27300&&Temp.D16<=27346)||(Temp.D16>=27111&&Temp.D16<=27118)) pcsnum = 2;
+                    else if ((Temp.D16>=27405&&Temp.D16<=27406)||(Temp.D16>=27300&&Temp.D16<=27346)||(Temp.D16>=27411&&Temp.D16<=27418)) pcsnum = 2;
 
                     else if (Temp.D16==27107) { PCSactivepower[0]=RegVal.D16; }
                     else if (Temp.D16==27407) { PCSactivepower[1]=RegVal.D16; }
@@ -454,14 +471,25 @@ static void server_handle_data_body(int fd)
 
         if ((connect_num >= (MAX_CLIENT_NUM - 1)) && (connect_ID_min == (*pConnectID)))
         {
-            if (fd > 0) close(fd);
-            connect_num--;
-            LOG_INFO("whitedevice Client[%d] Close the TCP server socket! (fd:%d, connect_ID_min:%d)", connect_num, fd, connect_ID_min);
+            if (connect_ID_max <= (connect_ID_min + (MAX_CLIENT_NUM / 5))) // 最新序号和最老序号接近时，仅纠偏连接计数
+            {
+                connect_num--;
+                LOG_INFO("whitedevice Client[%d] Leave the TCP server socket! (fd:%d, connect_ID_min:%u, connect_ID_max:%u)",
+                         connect_num, fd, connect_ID_min, connect_ID_max);
+            }
+            else
+            {
+                if (fd > 0) close(fd);
+                connect_num--;
+                LOG_INFO("whitedevice Client[%d] Close the TCP server socket! (fd:%d, connect_ID_min:%u)",
+                         connect_num, fd, connect_ID_min);
+            }
             break;
         }
     }
 
     connect_ID_min = UINT_MAX;
+    connect_ID_max = 0;
     free(pTimeCnt);
     free(pConnectID);
 }
@@ -474,6 +502,7 @@ static void server_handle_XXTEAdata_body(int fd)
     static int volatile connect_num = 0;           // 统计链接的客户端数量（注意：并发场景为近似值）
     static unsigned int volatile connect_time = 0; // 统计链接的客户端总次数
     static unsigned int volatile connect_ID_min = UINT_MAX;
+    static unsigned int volatile connect_ID_max = 0;
 
     int numbytes = 0;
     u16_conv Temp;
@@ -512,22 +541,37 @@ static void server_handle_XXTEAdata_body(int fd)
 
     signal(SIGPIPE, SIG_IGN);
 
-    /* 连接计数 */
-    connect_num++;
-    connect_time++;
-    LOG_INFO("whitedevice Client[%d] new connect success! (fd:%d)", connect_num, fd);
-
     unsigned short *pTimeCnt  = (unsigned short *)malloc(sizeof(unsigned short));
     unsigned int   *pConnectID = (unsigned int *)malloc(sizeof(unsigned int));
-    if (!pTimeCnt || !pConnectID)
+     //  单独判断 + 安全释放（核心修复）
+    if (pTimeCnt == NULL || pConnectID == NULL)
     {
-        if (fd > 0) close(fd);
-        free(pTimeCnt);
-        free(pConnectID);
+        if (fd > 0)
+        {
+            close(fd);
+        }
+        // 只释放 成功分配 的指针，避免崩溃
+        if (pTimeCnt != NULL)
+        {
+            free(pTimeCnt);
+            pTimeCnt = NULL; // 释放后置空
+        }
+        if (pConnectID != NULL)
+        {
+            free(pConnectID);
+            pConnectID = NULL;
+        }
+        // 生产环境建议加错误日志
+        LOG_INFO("malloc failed"); // 打印系统级错误原因
         return;
     }
     *pTimeCnt   = 0;
+    /* 连接计数 */
+    connect_num++;
+    connect_time++;
     *pConnectID = connect_time;
+    connect_ID_max = *pConnectID;
+    LOG_INFO("whitedevice Client[%d] new connect success! (fd:%d)", connect_num, fd);
 
     while (1)
     {
@@ -535,6 +579,7 @@ static void server_handle_XXTEAdata_body(int fd)
             connect_ID_min = (*pConnectID);
 
         memset(buffer, 0, sizeof(buffer));
+        memset(Sendbuffer, 0, sizeof(Sendbuffer));
         numbytes = recv(fd, buffer, TCP_SERVER_RECV_LEN, 0);
 
         /* 连接关闭/错误 */
@@ -572,9 +617,8 @@ static void server_handle_XXTEAdata_body(int fd)
             {
                 LOG_INFO("enc frame len mismatch: MBAP len=%u, total=%d", len, numbytes);
                 if (fd > 0) close(fd);
-                free(pTimeCnt);
-                free(pConnectID);
-                return;
+                connect_num--;
+                break;
             }
             INT8U uid = (INT8U)buffer[6];
 
@@ -586,9 +630,8 @@ static void server_handle_XXTEAdata_body(int fd)
                 // 4B 对齐且 >= 8
                 LOG_INFO("enc payload invalid len=%zu", cipher_len);
                  if (fd > 0) close(fd);
-                free(pTimeCnt);
-                free(pConnectID);
-                return;
+                connect_num--;
+                break;
             }
 
 
@@ -597,9 +640,8 @@ static void server_handle_XXTEAdata_body(int fd)
     if (!xxtea_decrypt_bytes(pdu, cipher, cipher_len, xxkey)) {
         LOG_INFO("xxtea decrypt failed");
         if (fd > 0) close(fd);
-        free(pTimeCnt);
-        free(pConnectID);
-        return;
+        connect_num--;
+        break;
     }
 
     size_t pdu_len = pkcs7_unpad4(pdu, cipher_len);
@@ -880,7 +922,7 @@ static void server_handle_XXTEAdata_body(int fd)
                 //         }
                 //         else if ((Temp.D16 >= 27405 && Temp.D16 <= 27406) ||
                 //                  (Temp.D16 >= 27300 && Temp.D16 <= 27346) ||
-                //                  (Temp.D16 >= 27111 && Temp.D16 <= 27118))
+                //                  (Temp.D16 >= 27411 && Temp.D16 <= 27418))
                 //         {
                 //             pcsnum = 2;
                 //         }
@@ -918,10 +960,19 @@ static void server_handle_XXTEAdata_body(int fd)
 
         if ((connect_num >= (MAX_CLIENT_NUM - 1)) && (connect_ID_min == (*pConnectID)))
         {
-            if (fd > 0) close(fd);
-            connect_num--;
-            LOG_INFO("whitedevice Client[%d] Close the TCP server socket! (fd:%d, connect_ID_min:%d)",
-                     connect_num, fd, connect_ID_min);
+            if (connect_ID_max <= (connect_ID_min + (MAX_CLIENT_NUM / 5))) // 最新序号和最老序号接近时，仅纠偏连接计数
+            {
+                connect_num--;
+                LOG_INFO("whitedevice Client[%d] Leave the TCP server socket! (fd:%d, connect_ID_min:%u, connect_ID_max:%u)",
+                         connect_num, fd, connect_ID_min, connect_ID_max);
+            }
+            else
+            {
+                if (fd > 0) close(fd);
+                connect_num--;
+                LOG_INFO("whitedevice Client[%d] Close the TCP server socket! (fd:%d, connect_ID_min:%u)",
+                         connect_num, fd, connect_ID_min);
+            }
             break;
         }
 
@@ -929,6 +980,7 @@ static void server_handle_XXTEAdata_body(int fd)
     }
 
     connect_ID_min = UINT_MAX;
+    connect_ID_max = 0;
     free(pTimeCnt);
     free(pConnectID);
     return;
@@ -1142,21 +1194,29 @@ static void Accept_Client_Connect(int *pserver_fd)
     LOG_INFO("whitedevice New Client (fd:%d) %s:%u  %s", cfd, iptxt, port,
              allowed ? "[whitelist]" : "[guest]");
 
+    
+
+    int *arg = (int*)malloc(sizeof(int));
+    if (!arg) 
+    { 
+        LOG_INFO("whitedevice arg failed, close fd:%d\n", cfd);
+        close(cfd); 
+        return; 
+    }
+    *arg = cfd;
     pthread_t th;
     pthread_attr_t attr;
     pthread_attr_init(&attr);
     pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
-
-    int *arg = (int*)malloc(sizeof(int));
-    if (!arg) { close(cfd); pthread_attr_destroy(&attr); return; }
-    *arg = cfd;
-
     void *(*entry)(void*) = allowed ? server_handle_trusted//白名单处理
                                     : server_handle_untrusted;//白名单外处理
 
     if (pthread_create(&th, &attr, entry, arg) != 0) {
+        LOG_INFO("whitedevice (fd:%d) pthread create Error:%s\n", cfd, strerror(errno));
+        pthread_attr_destroy(&attr); 
         close(cfd);
         free(arg);
+        return;
     }
     pthread_attr_destroy(&attr);
 }

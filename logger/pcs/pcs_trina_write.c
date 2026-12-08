@@ -141,12 +141,12 @@ static void Hex_To_String(char *out, size_t out_size, const unsigned char *buf, 
 *
 */
 
-static inline int16_t clamp_power(int32_t value)
-{
-    if (value > 1250) return 1250;
-    if (value < -1250) return -1250;
-    return (int16_t)value;
-}
+// static inline int16_t clamp_power(int32_t value)
+// {
+//     if (value > 1250) return 1250;
+//     if (value < -1250) return -1250;
+//     return (int16_t)value;
+// }
 /**
  * @brief 将PCS写入标志位对应的写入请求加入队列
  * 
@@ -3073,7 +3073,7 @@ void G3_MV_Power_allocate1(void)
 //LOG_INFO("state[0]:%d,state[1]；%d,getinput:%d,(GET_INPUT(BMS_BAU_INPUT_REG[6].SystemRunMode):%d,(GET_INPUT(BMS_BAU_INPUT_REG[7].SystemRunMode):%d", state[0], state[1],GET_INPUT(17062),GET_INPUT(BMS_BAU_INPUT_REG[6].SystemRunMode),GET_INPUT(BMS_BAU_INPUT_REG[7].SystemRunMode));
 
 
- Pp_Qp_flag = GET_HOLD(1012);            /* '<Root>/Pp_Qp_flag' */
+ Pp_Qp_flag = GET_HOLD(12);            /* '<Root>/Pp_Qp_flag' */
 
 Trina_MV_PQ_Control(GET_HOLD(1011), &p_result, &q_result);
 
